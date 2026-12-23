@@ -19,12 +19,12 @@ jobs:
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      - name: Descargar proposals GB residential (validado)
+      - name: Descargar proposals GB residential WireGuard (validado)
         run: |
           set -euo pipefail
           mkdir -p data
           curl -fsSL --retry 3 --retry-delay 5 --max-time 30 \
-            "https://discovery.mysterium.network/api/v3/proposals?location_country=GB&ip_type=residential" \
+            "https://discovery.mysterium.network/api/v3/proposals?location_country=GB&ip_type=residential&service_type=wireguard" \
             -H "accept: application/json" \
             -o /tmp/raw.json
 
@@ -33,7 +33,7 @@ jobs:
 
           COUNT=$(jq 'length' /tmp/raw.json)
           NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          echo "Nodos descargados correctamente: $COUNT ($NOW)"
+          echo "Nodos WireGuard descargados correctamente: $COUNT ($NOW)"
 
           jq -n --slurpfile nodes /tmp/raw.json --arg fetched_at "$NOW" \
             '{fetched_at: $fetched_at, nodes: $nodes[0]}' > data/nodes-gb.json
@@ -44,7 +44,7 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add data/nodes-gb.json
           if ! git diff --cached --quiet; then
-            git commit -m "Auto: actualizar nodos GB"
+            git commit -m "Auto: actualizar nodos GB WireGuard"
             git pull --rebase origin "${GITHUB_REF_NAME:-main}" || true
             git push
           else

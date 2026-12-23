@@ -27,7 +27,7 @@ const ISP_PERMITIDAS = [
 ];
 
 const isIspPermitida = (isp) => ISP_PERMITIDAS.some(rx => rx.test(isp || ''));
-const normalizeNodeId = (id) => (id || '').toString().trim().substring(0, 14);
+const normalizeNodeId = (id) => (id || '').toString().trim().toLowerCase().substring(0, 14);
 const normalizarCodigo = (c) => (c || '').toString().trim().toUpperCase().replace(/\s+/g, '');
 
 const safeParseJSON = (key, fallback) => {
@@ -75,6 +75,11 @@ const normalizeAccount = (a) => ({
     isp: (a && a.isp) || 'Desconocido',
     county: (a && a.county) || 'Desconocido',
     previousIp: (a && a.previousIp) || null
+});
+
+const normalizePoolItem = (n) => ({
+    ...n,
+    id: normalizeNodeId(n && n.id)
 });
 
 createApp({
@@ -168,10 +173,14 @@ createApp({
             blacklist.value = Array.isArray(savedBlk)
                 ? Array.from(new Set(savedBlk.map(normalizeNodeId).filter(Boolean)))
                 : [];
-            pool.value = Array.isArray(savedPool) ? savedPool : [];
+            pool.value = Array.isArray(savedPool) ? savedPool.map(normalizePoolItem).filter(n => n.id) : [];
             if (typeof savedMax === 'number' && savedMax > 0) maxPorCiudad.value = savedMax;
-            nodosVistosApi.value = Array.isArray(savedVistos) ? savedVistos : [];
-            verificados.value = Array.isArray(savedVerificados) ? savedVerificados : [];
+            nodosVistosApi.value = Array.isArray(savedVistos)
+                ? Array.from(new Set(savedVistos.map(normalizeNodeId).filter(Boolean)))
+                : [];
+            verificados.value = Array.isArray(savedVerificados)
+                ? savedVerificados.map(normalizePoolItem).filter(n => n.id)
+                : [];
             encuestasBloqueadas.value = dedupeEncuestas(savedEncuestas);
             lastFetchInfo.value = savedLastFetch && savedLastFetch.timestamp ? savedLastFetch : null;
         };
@@ -518,7 +527,7 @@ createApp({
             return result;
         });
 
-        // --- MOTOR DE EXTRACCIÓN Y LIMPIEZA DEL POOL (SIN NODOS VIEJOS) ---
+        // --- MOTOR DE EXTRACCIÓN Y LIMPIEZA DEL POOL (SOLO WIREGUARD + SIN NODOS VIEJOS) ---
         const purgeNonAllowedIsps = () => {
             pool.value = pool.value.filter(n =>
                 isIspPermitida(n.asn_isp) &&
@@ -537,6 +546,10 @@ createApp({
             const vistosSet = new Set();
             data.forEach(nodo => {
                 if (!nodo || !nodo.provider_id) return;
+
+                // Solo nodos WireGuard compatibles con Mysterium Dark (descarta scraping, data_transfer, etc.)
+                if (nodo.service_type && String(nodo.service_type).toLowerCase() !== 'wireguard') return;
+
                 const idCorto = normalizeNodeId(nodo.provider_id);
                 if (!idCorto) return;
                 vistosSet.add(idCorto);
@@ -558,7 +571,7 @@ createApp({
                 nodosVistosApi.value = Array.from(vistosSet);
             }
 
-            const blockedIds = new Set(blacklist.value);
+            const blockedIds = new Set(blacklist.value.map(normalizeNodeId));
             const usedIds = new Set(accounts.value.map(a => normalizeNodeId(a.nodeId)).filter(Boolean));
             const verifiedIds = new Set(verificados.value.map(v => normalizeNodeId(v.id)).filter(Boolean));
 
@@ -581,7 +594,7 @@ createApp({
             isFetchingPool.value = true;
             showStatus(forceLive ? 'Consultando Mysterium en vivo...' : 'Conectando a Mysterium...', 0);
 
-            const targetUrl = 'https://discovery.mysterium.network/api/v3/proposals?location_country=GB&ip_type=residential';
+            const targetUrl = 'https://discovery.mysterium.network/api/v3/proposals?location_country=GB&ip_type=residential&service_type=wireguard';
             const failLog = [];
             let staleSnapshot = null;
 
@@ -599,8 +612,8 @@ createApp({
                         if (Array.isArray(nodos) && nodos.length > 0 && nodos[0].provider_id) {
                             if (minutosAtras !== null && minutosAtras <= MAX_SNAPSHOT_MINUTES) {
                                 const count = processNodeData(nodos, { replacePool: true });
-                                lastFetchInfo.value = { source: 'Snapshot GitHub', timestamp: fetchedMs, stale: false };
-                                showStatus(`Nodos frescos: ${count} disponibles (snapshot hace ${minutosAtras} min).`, 4000);
+                                lastFetchInfo.value = { source: 'Snapshot WireGuard', timestamp: fetchedMs, stale: false };
+                                showStatus(`Nodos WireGuard frescos: ${count} disponibles (hace ${minutosAtras} min).`, 4000);
                                 isFetchingPool.value = false;
                                 return;
                             }
@@ -618,7 +631,7 @@ createApp({
             }
 
             // PASO 2: Proxies en vivo en paralelo
-            showStatus('Consultando nodos en vivo (proxies)...', 0);
+            showStatus('Consultando nodos WireGuard en vivo (proxies)...', 0);
             const attempts = [
                 { name: 'AllOrigins', url: `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}` },
                 { name: 'CodeTabs', url: `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetUrl)}` },
@@ -661,8 +674,8 @@ createApp({
 
             if (liveResult && Array.isArray(liveResult.nodes)) {
                 const count = processNodeData(liveResult.nodes, { replacePool: true });
-                lastFetchInfo.value = { source: `En Vivo (${liveResult.name})`, timestamp: Date.now(), stale: false };
-                showStatus(`¡Radar en vivo! ${count} nodos frescos vía ${liveResult.name}.`, 4000);
+                lastFetchInfo.value = { source: `En Vivo WG (${liveResult.name})`, timestamp: Date.now(), stale: false };
+                showStatus(`¡Radar en vivo! ${count} nodos WireGuard frescos vía ${liveResult.name}.`, 4000);
             } else if (staleSnapshot) {
                 const count = processNodeData(staleSnapshot.nodos, { replacePool: true });
                 lastFetchInfo.value = {
@@ -694,8 +707,8 @@ createApp({
 
                     if (!Array.isArray(nodes)) throw new Error('Formato inválido');
                     const count = processNodeData(nodes, { replacePool: true });
-                    lastFetchInfo.value = { source: 'JSON Manual', timestamp: Date.now(), stale: false };
-                    showStatus(`JSON Manual cargado: ${count} nodos limpios disponibles.`, 4000);
+                    lastFetchInfo.value = { source: 'JSON Manual (WG)', timestamp: Date.now(), stale: false };
+                    showStatus(`JSON Manual cargado: ${count} nodos WireGuard disponibles.`, 4000);
                 } catch (_) {
                     alert('🚫 Error al leer el archivo JSON.');
                 }
@@ -760,8 +773,8 @@ createApp({
 
         // --- ASIGNACIÓN DE NODO A CUENTA ---
         const openAccountSelectModal = (nodeId) => {
-            nodeToAssign.value = nodeId;
-            const nodo = pool.value.find(n => n.id === nodeId) || verificados.value.find(n => n.id === nodeId);
+            nodeToAssign.value = normalizeNodeId(nodeId);
+            const nodo = pool.value.find(n => n.id === nodeToAssign.value) || verificados.value.find(n => n.id === nodeToAssign.value);
             nodeToAssignCity.value = nodo ? nodo.city : '';
             showAccountSelectModal.value = true;
             reinitIcons();
@@ -807,17 +820,20 @@ createApp({
         };
 
         const filteredPool = computed(() => {
-            const blockedSet = new Set(blacklist.value);
+            const blockedSet = new Set(blacklist.value.map(normalizeNodeId));
             const usedSet = new Set(accounts.value.map(a => normalizeNodeId(a.nodeId)).filter(Boolean));
             const verifiedSet = new Set(verificados.value.map(v => normalizeNodeId(v.id)).filter(Boolean));
 
-            let result = pool.value.filter(n =>
-                !blockedSet.has(n.id) &&
-                !usedSet.has(n.id) &&
-                !verifiedSet.has(n.id) &&
-                isIspPermitida(n.asn_isp) &&
-                (n.region || '').toLowerCase() === 'england'
-            );
+            let result = pool.value.filter(n => {
+                const id = normalizeNodeId(n.id);
+                return (
+                    !blockedSet.has(id) &&
+                    !usedSet.has(id) &&
+                    !verifiedSet.has(id) &&
+                    isIspPermitida(n.asn_isp) &&
+                    (n.region || '').toLowerCase() === 'england'
+                );
+            });
 
             if (poolFilters.value.nodeId) {
                 const s = poolFilters.value.nodeId.toLowerCase().trim();
@@ -921,7 +937,7 @@ createApp({
         const processBulkBlacklist = () => {
             if (!bulkBlacklistText.value.trim()) return;
             const rawItems = bulkBlacklistText.value.split(/[\n,\s]+/);
-            const existentes = new Set(blacklist.value);
+            const existentes = new Set(blacklist.value.map(normalizeNodeId));
             const agregados = [];
 
             rawItems.forEach(item => {
@@ -949,16 +965,16 @@ createApp({
             blacklist.value = blacklist.value.filter(n => n !== nodeIdOValor);
         };
 
-        const vistosApiSet = computed(() => new Set(nodosVistosApi.value));
+        const vistosApiSet = computed(() => new Set(nodosVistosApi.value.map(normalizeNodeId)));
 
         const blacklistActivos = computed(() => {
             if (nodosVistosApi.value.length === 0) return blacklist.value;
-            return blacklist.value.filter(id => vistosApiSet.value.has(id));
+            return blacklist.value.filter(id => vistosApiSet.value.has(normalizeNodeId(id)));
         });
 
         const blacklistArchivados = computed(() => {
             if (nodosVistosApi.value.length === 0) return [];
-            return blacklist.value.filter(id => !vistosApiSet.value.has(id));
+            return blacklist.value.filter(id => !vistosApiSet.value.has(normalizeNodeId(id)));
         });
 
         const toggleArchivedQuarantine = () => {
@@ -988,7 +1004,8 @@ createApp({
 
         const copyToClipboard = async (text, type = 'Dato') => {
             try {
-                await navigator.clipboard.writeText(text);
+                const value = type === 'Nodo' ? normalizeNodeId(text) : text;
+                await navigator.clipboard.writeText(value);
                 showStatus(`¡${type} copiado!`);
             } catch (_) {}
         };
@@ -1036,11 +1053,13 @@ createApp({
                     if (Array.isArray(data.blacklist)) {
                         blacklist.value = Array.from(new Set(data.blacklist.map(normalizeNodeId).filter(Boolean)));
                     }
-                    if (Array.isArray(data.pool)) pool.value = data.pool;
-                    if (Array.isArray(data.verificados)) verificados.value = data.verificados;
+                    if (Array.isArray(data.pool)) pool.value = data.pool.map(normalizePoolItem).filter(n => n.id);
+                    if (Array.isArray(data.verificados)) verificados.value = data.verificados.map(normalizePoolItem).filter(n => n.id);
                     if (Array.isArray(data.encuestasBloqueadas)) encuestasBloqueadas.value = dedupeEncuestas(data.encuestasBloqueadas);
                     if (typeof data.maxPorCiudad === 'number' && data.maxPorCiudad > 0) maxPorCiudad.value = data.maxPorCiudad;
-                    if (Array.isArray(data.nodosVistosApi)) nodosVistosApi.value = data.nodosVistosApi;
+                    if (Array.isArray(data.nodosVistosApi)) {
+                        nodosVistosApi.value = Array.from(new Set(data.nodosVistosApi.map(normalizeNodeId).filter(Boolean)));
+                    }
                     if (data.lastFetchInfo && data.lastFetchInfo.timestamp) lastFetchInfo.value = data.lastFetchInfo;
 
                     purgeNonAllowedIsps();

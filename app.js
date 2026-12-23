@@ -2,110 +2,225 @@ const { createApp, ref, computed, watch, onMounted, nextTick } = Vue;
 
 const generateUid = () => Date.now().toString(36) + Math.random().toString(36).substring(2);
 
+const STORAGE_KEYS = {
+    accounts: 'vpn_nexus_acc',
+    blacklist: 'vpn_nexus_blk',
+    pool: 'vpn_nexus_pool',
+    maxPorCiudad: 'vpn_nexus_max_ciudad',
+    nodosVistosApi: 'vpn_nexus_vistos',
+    verificados: 'vpn_nexus_verificados',
+    encuestas: 'vpn_nexus_encuestas',
+    lastFetch: 'vpn_nexus_last_fetch'
+};
+
+// Antigüedad máxima (en minutos) para aceptar data/nodes-gb.json como "fresco".
+// Si supera este tiempo, el sistema salta automáticamente a los proxies en vivo.
+const MAX_SNAPSHOT_MINUTES = 15;
+
+// ISPs permitidas (BT Broadband sin EE/Plusnet; Sky UK; Virgin Media; TalkTalk; Vodafone)
+const ISP_PERMITIDAS = [
+    /british telecommunications/i,
+    /sky uk/i,
+    /virgin media/i,
+    /talktalk/i,
+    /vodafone/i
+];
+
+const isIspPermitida = (isp) => ISP_PERMITIDAS.some(rx => rx.test(isp || ''));
+const normalizeNodeId = (id) => (id || '').toString().trim().substring(0, 14);
+const normalizarCodigo = (c) => (c || '').toString().trim().toUpperCase().replace(/\s+/g, '');
+
+const safeParseJSON = (key, fallback) => {
+    try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        return parsed !== null && parsed !== undefined ? parsed : fallback;
+    } catch (_) {
+        return fallback;
+    }
+};
+
+const safeSaveJSON = (key, value) => {
+    try {
+        localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) {
+        console.warn(`No se pudo guardar ${key} en localStorage:`, e);
+    }
+};
+
+const dedupeEncuestas = (lista) => {
+    const vistos = new Set();
+    const limpias = [];
+    (Array.isArray(lista) ? lista : []).forEach(e => {
+        const codigo = normalizarCodigo(e && e.codigo);
+        if (!codigo || vistos.has(codigo)) return;
+        vistos.add(codigo);
+        limpias.push({
+            codigo,
+            nota: (e.nota || '').trim(),
+            fecha: e.fecha || new Date().toISOString().slice(0, 10)
+        });
+    });
+    return limpias;
+};
+
+const normalizeAccount = (a) => ({
+    uid: (a && a.uid) || generateUid(),
+    name: (a && a.name) || '',
+    fecha: (a && a.fecha) || '',
+    nodeId: normalizeNodeId(a && a.nodeId),
+    city: (a && a.city) || '',
+    ip: (a && a.ip) || '',
+    isp: (a && a.isp) || 'Desconocido',
+    county: (a && a.county) || 'Desconocido',
+    previousIp: (a && a.previousIp) || null
+});
+
 createApp({
     setup() {
         const currentTab = ref('dashboard');
-        const isSidebarOpen = ref(true); // Control de Menú Retráctil
+        const isSidebarOpen = ref(true);
         const syncStatus = ref('');
-        const ipinfoToken = '8c97cc52a98a48'; 
-        
+        const ipinfoToken = '8c97cc52a98a48';
+
         const accounts = ref([]);
         const accountSearch = ref('');
         const accountSort = ref({ field: null, desc: false });
-        
+
         const pool = ref([]);
         const poolFilters = ref({ nodeId: '', isp: '', city: '', minQuality: '' });
         const poolSort = ref({ field: null, desc: false });
-        const isFetchingPool = ref(false); // evita que clics repetidos disparen varias extracciones al mismo tiempo
+        const isFetchingPool = ref(false);
+        const lastFetchInfo = ref(null); // { source, timestamp, stale }
+        const nowTick = ref(Date.now());
 
         const blacklist = ref([]);
-        const verificados = ref([]); // nodos ya probados manualmente y confirmados buenos, listos para asignar
+        const verificados = ref([]);
         const bulkBlacklistText = ref('');
-        const showBulkLoadModal = ref(false);
 
+        const showBulkLoadModal = ref(false);
         const bulkLoadText = ref('');
+        const bulkReplaceExisting = ref(true);
 
         const showAccountSelectModal = ref(false);
         const nodeToAssign = ref('');
         const nodeToAssignCity = ref('');
-        const maxPorCiudad = ref(2); // tope de cuentas activas por misma ciudad, para no repetir localización
+        const maxPorCiudad = ref(2);
 
-        const nodosVistosApi = ref([]); // IDs de TODOS los nodos que trajo la última extracción completa (sin filtrar por ISP/región), para poder archivar cuarentena vieja que ya no existe en la API
+        const nodosVistosApi = ref([]);
         const showArchivedQuarantine = ref(false);
 
-        // --- CONTROL DE ENCUESTAS (bloqueadas / "no abrir") — modal aparte, no toca nada más ---
+        const showVerifyModal = ref(false);
+        const nodeToVerify = ref(null);
+        const notaVerificacion = ref('');
+
         const showEncuestasModal = ref(false);
-        const encuestasBloqueadas = ref([]); // [{ codigo, nota, fecha }]
-        const encuestaBusqueda = ref('');    // busca por pedazo del código, no hace falta el código completo
-        const bulkEncuestasText = ref('');   // botón de carga: una línea por código, nota opcional después de una coma
+        const encuestasBloqueadas = ref([]);
+        const encuestaBusqueda = ref('');
+        const bulkEncuestasText = ref('');
 
         let chartInstance = null;
+        let statusTimer = null;
+        const saveTimers = {};
+
+        const showStatus = (msg, duration = 3500) => {
+            if (statusTimer) clearTimeout(statusTimer);
+            syncStatus.value = msg;
+            if (duration > 0) {
+                statusTimer = setTimeout(() => {
+                    syncStatus.value = '';
+                    statusTimer = null;
+                }, duration);
+            }
+        };
+
+        const reinitIcons = () => {
+            nextTick(() => {
+                if (window.lucide) lucide.createIcons();
+            });
+        };
+
+        const scheduleSave = (key, getter, delay = 250) => {
+            if (saveTimers[key]) clearTimeout(saveTimers[key]);
+            saveTimers[key] = setTimeout(() => {
+                safeSaveJSON(key, getter());
+                delete saveTimers[key];
+            }, delay);
+        };
 
         const toggleSidebar = () => {
             isSidebarOpen.value = !isSidebarOpen.value;
-            // Se fuerza el redibujado de las gráficas al colapsar el menú para que se ajusten
-            setTimeout(() => { updateCharts(); }, 350); 
-        };
-
-        const saveData = () => {
-            localStorage.setItem('vpn_nexus_acc', JSON.stringify(accounts.value));
-            localStorage.setItem('vpn_nexus_blk', JSON.stringify(blacklist.value));
-            localStorage.setItem('vpn_nexus_pool', JSON.stringify(pool.value)); 
-            localStorage.setItem('vpn_nexus_max_ciudad', JSON.stringify(maxPorCiudad.value));
-            localStorage.setItem('vpn_nexus_vistos', JSON.stringify(nodosVistosApi.value));
-            localStorage.setItem('vpn_nexus_verificados', JSON.stringify(verificados.value));
-            localStorage.setItem('vpn_nexus_encuestas', JSON.stringify(encuestasBloqueadas.value));
-            updateCharts();
+            setTimeout(() => { updateCharts(); }, 350);
         };
 
         const loadData = () => {
-            let savedAcc = JSON.parse(localStorage.getItem('vpn_nexus_acc'));
-            let savedBlk = JSON.parse(localStorage.getItem('vpn_nexus_blk'));
-            let savedPool = JSON.parse(localStorage.getItem('vpn_nexus_pool')); 
-            let savedMax = JSON.parse(localStorage.getItem('vpn_nexus_max_ciudad'));
-            let savedVistos = JSON.parse(localStorage.getItem('vpn_nexus_vistos'));
-            let savedVerificados = JSON.parse(localStorage.getItem('vpn_nexus_verificados'));
-            let savedEncuestas = JSON.parse(localStorage.getItem('vpn_nexus_encuestas'));
+            const savedAcc = safeParseJSON(STORAGE_KEYS.accounts, []);
+            const savedBlk = safeParseJSON(STORAGE_KEYS.blacklist, []);
+            const savedPool = safeParseJSON(STORAGE_KEYS.pool, []);
+            const savedMax = safeParseJSON(STORAGE_KEYS.maxPorCiudad, 2);
+            const savedVistos = safeParseJSON(STORAGE_KEYS.nodosVistosApi, []);
+            const savedVerificados = safeParseJSON(STORAGE_KEYS.verificados, []);
+            const savedEncuestas = safeParseJSON(STORAGE_KEYS.encuestas, []);
+            const savedLastFetch = safeParseJSON(STORAGE_KEYS.lastFetch, null);
 
-            if (savedAcc && savedAcc.length > 0) {
-                accounts.value = savedAcc.map(a => ({
-                    ...a,
-                    city: a.city || '',
-                    county: a.county || 'Desconocido',
-                    previousIp: a.previousIp || null
-                }));
-            }
-            blacklist.value = savedBlk || [];
-            if (savedPool && savedPool.length > 0) {
-                pool.value = savedPool; 
-            }
+            accounts.value = Array.isArray(savedAcc) ? savedAcc.map(normalizeAccount) : [];
+            blacklist.value = Array.isArray(savedBlk)
+                ? Array.from(new Set(savedBlk.map(normalizeNodeId).filter(Boolean)))
+                : [];
+            pool.value = Array.isArray(savedPool) ? savedPool : [];
             if (typeof savedMax === 'number' && savedMax > 0) maxPorCiudad.value = savedMax;
             nodosVistosApi.value = Array.isArray(savedVistos) ? savedVistos : [];
             verificados.value = Array.isArray(savedVerificados) ? savedVerificados : [];
-            // dedupeEncuestas abajo es la red de seguridad: si un respaldo viejo o una edición manual
-            // del localStorage dejó un código repetido, aquí se limpia solo, nunca se queda duplicado.
-            encuestasBloqueadas.value = dedupeEncuestas(Array.isArray(savedEncuestas) ? savedEncuestas : []);
+            encuestasBloqueadas.value = dedupeEncuestas(savedEncuestas);
+            lastFetchInfo.value = savedLastFetch && savedLastFetch.timestamp ? savedLastFetch : null;
         };
 
-        watch([accounts, blacklist, pool, maxPorCiudad, nodosVistosApi, verificados, encuestasBloqueadas], saveData, { deep: true });
+        // Watchers independientes con debounce: elimina lag al escribir y no destruye la gráfica innecesariamente
+        watch(accounts, () => scheduleSave(STORAGE_KEYS.accounts, () => accounts.value), { deep: true });
+        watch(blacklist, () => scheduleSave(STORAGE_KEYS.blacklist, () => blacklist.value), { deep: true });
+        watch(pool, () => scheduleSave(STORAGE_KEYS.pool, () => pool.value), { deep: true });
+        watch(maxPorCiudad, () => scheduleSave(STORAGE_KEYS.maxPorCiudad, () => maxPorCiudad.value));
+        watch(nodosVistosApi, () => scheduleSave(STORAGE_KEYS.nodosVistosApi, () => nodosVistosApi.value), { deep: true });
+        watch(verificados, () => scheduleSave(STORAGE_KEYS.verificados, () => verificados.value), { deep: true });
+        watch(encuestasBloqueadas, () => scheduleSave(STORAGE_KEYS.encuestas, () => encuestasBloqueadas.value), { deep: true });
+        watch(lastFetchInfo, () => scheduleSave(STORAGE_KEYS.lastFetch, () => lastFetchInfo.value, 50), { deep: true });
 
+        // --- BADGE DE FRESCURA EN LA POOL ---
+        const lastFetchBadge = computed(() => {
+            if (!lastFetchInfo.value || !lastFetchInfo.value.timestamp) return null;
+            const mins = Math.max(0, Math.round((nowTick.value - lastFetchInfo.value.timestamp) / 60000));
+            const tiempoTxt = mins < 1 ? 'recién actualizado' : mins < 60 ? `hace ${mins} min` : `hace ${Math.round(mins / 60)} h`;
+            const stale = Boolean(lastFetchInfo.value.stale) || mins > MAX_SNAPSHOT_MINUTES;
+            return {
+                stale,
+                text: `${lastFetchInfo.value.source} · ${tiempoTxt}`
+            };
+        });
+
+        // --- CARGA MASIVA DE CUENTAS ---
         const processBulkLoad = () => {
             if (!bulkLoadText.value.trim()) return;
             const lineas = bulkLoadText.value.trim().split('\n');
-            let nuevasCuentas = [];
+
+            // Mapa de referencia de ciudades conocidas (pool + verificados + cuentas existentes)
+            const cityLookup = new Map();
+            pool.value.forEach(n => { if (n.id && n.city) cityLookup.set(n.id, n.city); });
+            verificados.value.forEach(n => { if (n.id && n.city) cityLookup.set(n.id, n.city); });
+            accounts.value.forEach(a => { if (a.nodeId && a.city) cityLookup.set(a.nodeId, a.city); });
+
+            const nuevasCuentas = [];
             lineas.forEach(linea => {
                 const partes = linea.trim().split(/\s+/);
                 if (partes.length >= 2) {
-                    const nodeIdAsignado = partes.length >= 3 ? partes[2] : "";
-                    // Busca la ciudad de ese nodo en el pool actual (si sigue disponible ahí)
-                    const nodoEnPool = nodeIdAsignado ? pool.value.find(n => n.id === nodeIdAsignado) : null;
+                    const nodeIdAsignado = partes.length >= 3 ? normalizeNodeId(partes[2]) : '';
                     nuevasCuentas.push({
                         uid: generateUid(),
                         name: partes[0],
                         fecha: partes[1],
                         nodeId: nodeIdAsignado,
-                        city: nodoEnPool ? nodoEnPool.city : '',
-                        ip: partes.length >= 4 ? partes[3] : "",
+                        city: nodeIdAsignado ? (cityLookup.get(nodeIdAsignado) || '') : '',
+                        ip: partes.length >= 4 ? partes[3] : '',
                         isp: 'Desconocido',
                         county: 'Desconocido',
                         previousIp: null
@@ -113,17 +228,33 @@ createApp({
                 }
             });
 
-            // Chequeo de tope por ciudad ANTES de cargar, contando solo entre las cuentas nuevas
-            const conteo = {};
-            nuevasCuentas.forEach(c => { if (c.city) conteo[c.city] = (conteo[c.city] || 0) + 1; });
-            const excedidas = Object.entries(conteo).filter(([ciudad, n]) => n > maxPorCiudad.value);
-            if (excedidas.length > 0) {
-                const detalle = excedidas.map(([ciudad, n]) => `• ${ciudad}: ${n} cuentas (tope: ${maxPorCiudad.value})`).join('\n');
-                const seguro = confirm(`⚠️ Esta carga masiva repite localización más de lo recomendado:\n\n${detalle}\n\nPara mayor seguridad entre cuentas, se recomienda no concentrar tantas en la misma ciudad.\n\n¿Cargar de todas formas?`);
-                if (!seguro) return; // no toca accounts.value, el usuario puede corregir el pegado y reintentar
+            if (nuevasCuentas.length === 0) {
+                alert('No se detectaron líneas válidas para cargar.');
+                return;
             }
 
-            accounts.value = nuevasCuentas;
+            if (bulkReplaceExisting.value && accounts.value.length > 0) {
+                const okReplace = confirm(`Ya tienes ${accounts.value.length} cuenta(s) en la tabla. ¿Reemplazarlas por estas ${nuevasCuentas.length} nuevas?`);
+                if (!okReplace) return;
+            }
+
+            const resultadoFinal = bulkReplaceExisting.value
+                ? nuevasCuentas
+                : [...accounts.value, ...nuevasCuentas];
+
+            // Chequeo de tope por ciudad sobre el conjunto resultante
+            const conteo = {};
+            resultadoFinal.forEach(c => {
+                if (c.nodeId && c.city) conteo[c.city] = (conteo[c.city] || 0) + 1;
+            });
+            const excedidas = Object.entries(conteo).filter(([, n]) => n > maxPorCiudad.value);
+            if (excedidas.length > 0) {
+                const detalle = excedidas.map(([ciudad, n]) => `• ${ciudad}: ${n} cuentas (tope: ${maxPorCiudad.value})`).join('\n');
+                const seguro = confirm(`⚠️ Esta carga supera el tope recomendado por ciudad:\n\n${detalle}\n\n¿Cargar de todas formas?`);
+                if (!seguro) return;
+            }
+
+            accounts.value = resultadoFinal;
             showBulkLoadModal.value = false;
             bulkLoadText.value = '';
             showStatus(`¡Cargadas ${nuevasCuentas.length} cuentas! Iniciando escáner...`);
@@ -131,26 +262,7 @@ createApp({
             forceEnrichmentSweep();
         };
 
-        // --- CONTROL DE ENCUESTAS (códigos que no se pueden abrir) — 100% independiente de todo lo demás ---
-        // Blindado contra duplicados en 3 frentes a la vez: nunca puede quedar el mismo código 2 veces,
-        // ni aunque lo pegues con mayúsculas distintas, espacios de más, dos veces en el mismo pegado,
-        // o venga repetido de un respaldo viejo restaurado.
-        const normalizarCodigo = (c) => (c || '').toString().trim().toUpperCase().replace(/\s+/g, '');
-
-        // Red de seguridad: deja solo la primera aparición de cada código (por si un respaldo viejo
-        // o una edición manual del localStorage trajera alguno repetido).
-        const dedupeEncuestas = (lista) => {
-            const vistos = new Set();
-            const limpias = [];
-            lista.forEach(e => {
-                const codigo = normalizarCodigo(e && e.codigo);
-                if (!codigo || vistos.has(codigo)) return;
-                vistos.add(codigo);
-                limpias.push({ codigo, nota: (e.nota || '').trim(), fecha: e.fecha || new Date().toISOString().slice(0, 10) });
-            });
-            return limpias;
-        };
-
+        // --- CONTROL DE ENCUESTAS ---
         const openEncuestasModal = () => {
             encuestaBusqueda.value = '';
             bulkEncuestasText.value = '';
@@ -158,20 +270,14 @@ createApp({
             reinitIcons();
         };
 
-        // Búsqueda por PEDAZO del código (no hace falta pegarlo completo): escribes "123"
-        // y te muestra al toque cualquier código marcado que contenga ese pedazo, donde sea.
         const resultadosBusquedaEncuesta = computed(() => {
             const pedazo = normalizarCodigo(encuestaBusqueda.value);
             if (!pedazo) return [];
             return encuestasBloqueadas.value.filter(e => e.codigo.includes(pedazo));
         });
 
-        // Un solo botón de carga: pega uno o varios códigos (uno por línea). Nota opcional
-        // después de una coma en la misma línea, ej: "ABC123, ya la tomó otro encuestador".
-        // Nunca duplica: ni contra lo que ya tenías guardado, ni si el mismo código viene
-        // repetido dos veces dentro del propio texto que pegaste.
         const cargarCodigosEncuesta = () => {
-            const lineas = bulkEncuestasText.value.split('\n').map(l => l.trim()).filter(l => l);
+            const lineas = bulkEncuestasText.value.split('\n').map(l => l.trim()).filter(Boolean);
             if (lineas.length === 0) {
                 alert('Pega al menos un código.');
                 return;
@@ -187,7 +293,7 @@ createApp({
                     if (!repetidos.includes(codigo)) repetidos.push(codigo);
                     return;
                 }
-                existentes.add(codigo); // así la 2ª vez que aparezca el mismo código EN ESTE pegado también se detecta
+                existentes.add(codigo);
                 nuevos.push({ codigo, nota: resto.join(',').trim(), fecha: new Date().toISOString().slice(0, 10) });
             });
 
@@ -196,17 +302,15 @@ createApp({
 
             let msg = `${nuevos.length} código(s) nuevo(s) marcado(s) como "no abrir".`;
             if (repetidos.length > 0) {
-                msg += ` Ya estaban, no se duplicaron: ${repetidos.slice(0, 6).join(', ')}${repetidos.length > 6 ? ` y ${repetidos.length - 6} más` : ''}.`;
+                msg += ` Ya estaban: ${repetidos.slice(0, 6).join(', ')}${repetidos.length > 6 ? ` y ${repetidos.length - 6} más` : ''}.`;
             }
-            showStatus(msg);
+            showStatus(msg, 4500);
         };
 
         const eliminarCodigoEncuesta = (codigo) => {
             encuestasBloqueadas.value = encuestasBloqueadas.value.filter(e => e.codigo !== codigo);
         };
 
-        // Borra TODOS los códigos marcados, con doble confirmación (igual que "Eliminar Todas" en Cuentas),
-        // para limpiar de un tirón si quedaron duplicados de cuando subiste la lista 2 veces.
         const eliminarTodasEncuestas = () => {
             if (encuestasBloqueadas.value.length === 0) return;
             if (!confirm(`⚠️ Esto va a BORRAR LOS ${encuestasBloqueadas.value.length} CÓDIGOS marcados de una sola vez. No se puede deshacer.\n\n¿Seguro que quieres continuar?`)) return;
@@ -215,90 +319,82 @@ createApp({
             showStatus('Todos los códigos de encuestas fueron eliminados.');
         };
 
-        // --- ENRIQUECIMIENTO INTELIGENTE (NOMINATIM + IPINFO) ---
+        // --- ENRIQUECIMIENTO (IPINFO + NOMINATIM) ---
         const fetchSingleISP = async (acc) => {
             if (!acc.ip || acc.ip === '0.0.0.0' || !acc.ip.includes('.')) return;
             try {
                 const res = await fetch(`https://ipinfo.io/${acc.ip}/json?token=${ipinfoToken}`);
-                if (res.ok) {
-                    const data = await res.json();
-                    let org = data.org || 'Desconocido';
-                    acc.isp = org.replace(/^AS\d+\s/, '').trim();
-                    
-                    // EXTRAER REGIÓN LOCAL CON NOMINATIM
-                    if (data.loc) {
-                        const [lat, lon] = data.loc.split(',');
-                        try {
-                            const nomRes = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`);
-                            const nomData = await nomRes.json();
-                            if (nomData && nomData.address) {
-                                // Buscar el mejor nivel territorial (Ignorando nombres de país)
-                                let div = nomData.address.state_district || nomData.address.county || nomData.address.city || data.city;
-                                const ignorar = ['england', 'scotland', 'wales', 'northern ireland', 'united kingdom', 'uk', 'great britain'];
-                                
-                                if (div && ignorar.includes(div.toLowerCase())) {
-                                    div = nomData.address.city || nomData.address.town || nomData.address.municipality || data.city || 'Desconocida';
-                                }
-                                
-                                // Ajuste específico para Londres
-                                if (div.toLowerCase() === 'london' && nomData.address.state_district) {
-                                    div = nomData.address.state_district; // Suele traer "Greater London"
-                                }
+                if (!res.ok) return;
+                const data = await res.json();
+                const org = data.org || 'Desconocido';
+                acc.isp = org.replace(/^AS\d+\s/, '').trim();
 
-                                acc.county = div;
-                            } else {
-                                acc.county = data.city || data.region || 'Desconocido';
+                if (data.loc) {
+                    const [lat, lon] = data.loc.split(',');
+                    try {
+                        const nomRes = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`);
+                        const nomData = await nomRes.json();
+                        if (nomData && nomData.address) {
+                            let div = nomData.address.state_district || nomData.address.county || nomData.address.city || data.city;
+                            const ignorar = ['england', 'scotland', 'wales', 'northern ireland', 'united kingdom', 'uk', 'great britain'];
+                            if (div && ignorar.includes(div.toLowerCase())) {
+                                div = nomData.address.city || nomData.address.town || nomData.address.municipality || data.city || 'Desconocida';
                             }
-                        } catch (e) {
+                            if (div && div.toLowerCase() === 'london' && nomData.address.state_district) {
+                                div = nomData.address.state_district;
+                            }
+                            acc.county = div || data.city || data.region || 'Desconocido';
+                        } else {
                             acc.county = data.city || data.region || 'Desconocido';
                         }
-                    } else {
+                    } catch (_) {
                         acc.county = data.city || data.region || 'Desconocido';
                     }
+                } else {
+                    acc.county = data.city || data.region || 'Desconocido';
                 }
-            } catch (error) {}
+            } catch (_) {}
         };
 
         const forceEnrichmentSweep = async () => {
-            syncStatus.value = 'Escaneando proveedores y regiones...';
-            for (let acc of accounts.value) {
+            showStatus('Escaneando proveedores y regiones...', 0);
+            for (const acc of accounts.value) {
                 if (acc.ip && acc.ip !== 'Pendiente' && (!acc.isp || acc.isp === 'Desconocido' || acc.county === 'England' || acc.county === 'Desconocido')) {
                     await fetchSingleISP(acc);
-                    // Nominatim exige 1 segundo de pausa entre consultas para no bloquear tu IP (Hard Limit)
-                    await new Promise(r => setTimeout(r, 1100)); 
+                    await new Promise(r => setTimeout(r, 1100));
                 }
             }
-            syncStatus.value = '¡Escaneo Completado!';
-            setTimeout(() => { syncStatus.value = ''; }, 3000);
+            showStatus('¡Escaneo completado!');
             updateCharts();
         };
 
-        // --- SISTEMA ANTI-ERROR (RAYITO Y DESHACER) ---
+        // --- DETECCIÓN DE IP Y DESHACER ---
         const autoDetectIP = async (acc) => {
             if (acc.ip && acc.ip !== '0.0.0.0' && acc.ip !== 'Pendiente') {
                 const confirmed = confirm(`¿Aseguraste que el VPN de [${acc.name}] está encendido?\n\nEsto reemplazará la IP: ${acc.ip}`);
                 if (!confirmed) return;
             }
 
-            syncStatus.value = `Detectando red para ${acc.name}...`;
+            showStatus(`Detectando red para ${acc.name}...`, 0);
             try {
-                const res = await fetch("https://api.ipify.org?format=json");
+                const res = await fetch('https://api.ipify.org?format=json', { cache: 'no-store' });
                 const data = await res.json();
-                
-                acc.previousIp = acc.ip; 
+
+                acc.previousIp = acc.ip;
                 acc.ip = data.ip;
-                
+
                 await fetchSingleISP(acc);
-                
+
                 if (hasCollision(acc)) {
-                    alert(`🚨 ¡ALERTA DE COLISIÓN! \nLa IP ${acc.ip} choca con otra cuenta (mismo bloque /24). Quema este nodo o usa el botón Deshacer (Giro hacia atrás) si fue un error.`);
+                    alert(`🚨 ¡ALERTA DE COLISIÓN!\nLa IP ${acc.ip} choca con otra cuenta (mismo bloque /24). Quema este nodo o usa Deshacer si fue un error.`);
+                    showStatus('⚠️ Colisión detectada en /24.');
                 } else {
-                    showStatus('IP Limpia. Conexión segura.');
+                    showStatus('IP limpia. Conexión segura.');
                 }
-            } catch(e) {
-                alert("Error detectando IP. Verifica tu conexión a internet.");
+            } catch (_) {
+                alert('Error detectando IP. Verifica tu conexión a internet.');
+                showStatus('');
             }
-            syncStatus.value = "";
             updateCharts();
         };
 
@@ -315,7 +411,7 @@ createApp({
         const manualIPCheck = async (acc) => {
             if (acc.ip && acc.ip.includes('.')) {
                 if (hasCollision(acc)) {
-                    alert(`🚨 ¡ALERTA DE COLISIÓN! \nLa IP ${acc.ip} choca con otra cuenta activa.`);
+                    alert(`🚨 ¡ALERTA DE COLISIÓN!\nLa IP ${acc.ip} choca con otra cuenta activa.`);
                 }
                 await fetchSingleISP(acc);
                 updateCharts();
@@ -324,10 +420,26 @@ createApp({
 
         const addAccount = () => {
             const num = accounts.value.length + 1;
-            accounts.value.push({ uid: generateUid(), name: `LON-${num < 10 ? '0'+num : num}`, fecha: '', nodeId: '', city: '', ip: '', isp: 'Desconocido', county: 'Desconocido', previousIp: null });
+            accounts.value.push({
+                uid: generateUid(),
+                name: `LON-${num < 10 ? '0' + num : num}`,
+                fecha: '',
+                nodeId: '',
+                city: '',
+                ip: '',
+                isp: 'Desconocido',
+                county: 'Desconocido',
+                previousIp: null
+            });
             reinitIcons();
         };
-        const removeAccount = (uid) => { if(confirm("¿Eliminar fila completa?")) accounts.value = accounts.value.filter(a => a.uid !== uid); };
+
+        const removeAccount = (uid) => {
+            if (confirm('¿Eliminar fila completa?')) {
+                accounts.value = accounts.value.filter(a => a.uid !== uid);
+            }
+        };
+
         const deleteAllAccounts = () => {
             if (accounts.value.length === 0) return;
             if (!confirm(`⚠️ Esto va a BORRAR LAS ${accounts.value.length} CUENTAS de la granja de una sola vez. No se puede deshacer.\n\n¿Seguro que quieres continuar?`)) return;
@@ -336,40 +448,30 @@ createApp({
             showStatus('Todas las cuentas fueron eliminadas.');
         };
 
-        // ¡NUEVA FUNCIÓN! Vacía la cuenta y manda el nodo a la cuarentena
         const burnNodeFromAccount = (uid) => {
             const acc = accounts.value.find(a => a.uid === uid);
-            if(acc) {
-                const nodeStr = (acc.nodeId || '').trim();
-                let added = false;
-                
-                if(nodeStr && !blacklist.value.includes(nodeStr)) {
-                    blacklist.value.unshift(nodeStr);
-                    added = true;
-                }
-                
-                if (added) showStatus(`Nodo ${nodeStr} enviado a cuarentena.`);
-                
-                // Vaciar los datos de la cuenta dejándola limpia
-                acc.nodeId = '';
-                acc.city = '';
-                acc.ip = '';
-                acc.isp = 'Desconocido';
-                acc.county = 'Desconocido';
-                acc.previousIp = null;
-                
-                updateCharts();
+            if (!acc) return;
+            const nodeStr = normalizeNodeId(acc.nodeId);
+            if (nodeStr && !blacklist.value.includes(nodeStr)) {
+                blacklist.value.unshift(nodeStr);
+                showStatus(`Nodo ${nodeStr} enviado a cuarentena.`);
             }
+            acc.nodeId = '';
+            acc.city = '';
+            acc.ip = '';
+            acc.isp = 'Desconocido';
+            acc.county = 'Desconocido';
+            acc.previousIp = null;
+            updateCharts();
         };
 
         const hasCollision = (currentAccount) => {
             if ((!currentAccount.ip || currentAccount.ip === 'Pendiente') && !currentAccount.nodeId) return false;
             return accounts.value.some(acc => {
                 if (acc.uid === currentAccount.uid) return false;
-                
-                const curNode = (currentAccount.nodeId || '').trim();
-                const accNode = (acc.nodeId || '').trim();
-                if (accNode !== '' && curNode !== '' && accNode === curNode) return true;
+                const curNode = normalizeNodeId(currentAccount.nodeId);
+                const accNode = normalizeNodeId(acc.nodeId);
+                if (accNode && curNode && accNode === curNode) return true;
 
                 const curIp = (currentAccount.ip || '').trim();
                 const accIp = (acc.ip || '').trim();
@@ -377,12 +479,13 @@ createApp({
                     const octCur = curIp.split('.');
                     const octAcc = accIp.split('.');
                     if (octCur.length === 4 && octAcc.length === 4) {
-                        if (octCur[0] === octAcc[0] && octCur[1] === octAcc[1] && octCur[2] === octAcc[2]) return true; 
+                        if (octCur[0] === octAcc[0] && octCur[1] === octAcc[1] && octCur[2] === octAcc[2]) return true;
                     }
                 }
                 return false;
             });
         };
+
         const collisionCount = computed(() => accounts.value.filter(acc => hasCollision(acc)).length);
 
         const toggleAccountSort = (field) => {
@@ -395,12 +498,18 @@ createApp({
             let result = accounts.value;
             if (accountSearch.value) {
                 const s = accountSearch.value.toLowerCase().trim();
-                result = result.filter(a => (a.name || '').toLowerCase().includes(s) || (a.nodeId || '').toLowerCase().includes(s) || (a.ip || '').toLowerCase().includes(s) || (a.isp || '').toLowerCase().includes(s) || (a.county || '').toLowerCase().includes(s));
+                result = result.filter(a =>
+                    (a.name || '').toLowerCase().includes(s) ||
+                    (a.nodeId || '').toLowerCase().includes(s) ||
+                    (a.ip || '').toLowerCase().includes(s) ||
+                    (a.isp || '').toLowerCase().includes(s) ||
+                    (a.county || '').toLowerCase().includes(s)
+                );
             }
             if (accountSort.value.field) {
                 result = [...result].sort((a, b) => {
-                    let valA = (a[accountSort.value.field] || '').toLowerCase();
-                    let valB = (b[accountSort.value.field] || '').toLowerCase();
+                    const valA = (a[accountSort.value.field] || '').toLowerCase();
+                    const valB = (b[accountSort.value.field] || '').toLowerCase();
                     if (valA < valB) return accountSort.value.desc ? 1 : -1;
                     if (valA > valB) return accountSort.value.desc ? -1 : 1;
                     return 0;
@@ -409,116 +518,119 @@ createApp({
             return result;
         });
 
-        // --- SISTEMA POOL CON MEMORIA TRIANGULADA ---
-        // Solo se aceptan estas ISP (BT Broadband, sin EE/Plusnet; Sky Broadband; Virgin Media; TalkTalk)
-        const ISP_PERMITIDAS = [/british telecommunications/i, /sky uk/i, /virgin media/i, /talktalk/i, /vodafone/i];
-        const isIspPermitida = (isp) => ISP_PERMITIDAS.some(rx => rx.test(isp || ''));
-
-        // Quita del pool cualquier nodo que ya estuviera guardado con una ISP fuera de la lista
-        // (nodos que entraron antes de tener este filtro, por fetch viejo, JSON manual o respaldo)
+        // --- MOTOR DE EXTRACCIÓN Y LIMPIEZA DEL POOL (SIN NODOS VIEJOS) ---
         const purgeNonAllowedIsps = () => {
-            const antes = pool.value.length;
-            pool.value = pool.value.filter(n => isIspPermitida(n.asn_isp));
-            const quitados = antes - pool.value.length;
-            return quitados;
+            pool.value = pool.value.filter(n =>
+                isIspPermitida(n.asn_isp) &&
+                (n.region || '').toLowerCase() === 'england'
+            );
         };
 
-        const processNodeData = (data) => {
+        const processNodeData = (data, { replacePool = true } = {}) => {
             const currentPoolMap = new Map();
-            pool.value.forEach(n => currentPoolMap.set(n.id, n));
 
-            // Guarda el "quién está vivo" de TODA la API (todos los países/ISP), sin filtrar,
-            // para poder distinguir en Cuarentena lo que sigue existiendo de lo que ya murió.
-            nodosVistosApi.value = data
-                .filter(nodo => nodo.provider_id)
-                .map(nodo => nodo.provider_id.substring(0, 14));
+            // Solo conserva nodos previos si expresamente se pide combinar
+            if (!replacePool) {
+                pool.value.forEach(n => currentPoolMap.set(n.id, n));
+            }
 
+            const vistosSet = new Set();
             data.forEach(nodo => {
-                if (!nodo.provider_id) return;
-                const ispNombre = nodo.location?.isp || '';
-                if (!isIspPermitida(ispNombre)) return; // descarta cualquier ISP fuera de la lista permitida
-                if ((nodo.location?.region || '').toLowerCase() !== 'england') return; // solo Inglaterra (no Escocia/Gales/Irlanda del Norte)
+                if (!nodo || !nodo.provider_id) return;
+                const idCorto = normalizeNodeId(nodo.provider_id);
+                if (!idCorto) return;
+                vistosSet.add(idCorto);
 
-                const idCorto = nodo.provider_id.substring(0, 14);
-                
+                const ispNombre = nodo.location?.isp || '';
+                if (!isIspPermitida(ispNombre)) return;
+                if ((nodo.location?.region || '').toLowerCase() !== 'england') return;
+
                 currentPoolMap.set(idCorto, {
                     id: idCorto,
                     city: nodo.location?.city || 'Desconocida',
                     region: nodo.location?.region || '',
                     asn_isp: `${nodo.location?.asn || ''} ${nodo.location?.isp || ''}`.trim(),
-                    q_score: (nodo.quality?.quality || 0).toFixed(2)
+                    q_score: Number(nodo.quality?.quality || 0).toFixed(2)
                 });
             });
 
+            if (replacePool) {
+                nodosVistosApi.value = Array.from(vistosSet);
+            }
+
+            const blockedIds = new Set(blacklist.value);
+            const usedIds = new Set(accounts.value.map(a => normalizeNodeId(a.nodeId)).filter(Boolean));
+            const verifiedIds = new Set(verificados.value.map(v => normalizeNodeId(v.id)).filter(Boolean));
+
             const rawPool = [];
             currentPoolMap.forEach(n => {
-                if (!isIspPermitida(n.asn_isp)) return; // limpia también lo que ya estaba guardado de antes
-                if ((n.region || '').toLowerCase() !== 'england') return; // idem para región
-                const isBlacklisted = blacklist.value.includes(n.id);
-                const inUse = accounts.value.some(a => (a.nodeId || '').trim() === n.id);
-                if (!isBlacklisted && !inUse) {
+                if (!isIspPermitida(n.asn_isp)) return;
+                if ((n.region || '').toLowerCase() !== 'england') return;
+                if (!blockedIds.has(n.id) && !usedIds.has(n.id) && !verifiedIds.has(n.id)) {
                     rawPool.push(n);
                 }
             });
 
             pool.value = rawPool;
-            showStatus(`Radar completado: ${pool.value.length} nodos limpios disponibles.`);
+            nowTick.value = Date.now();
+            return rawPool.length;
         };
 
-        const fetchMysteriumAPI = async () => {
-            if (isFetchingPool.value) return; // ignora clics repetidos mientras ya hay una extracción en curso
+        const fetchMysteriumAPI = async (forceLive = false) => {
+            if (isFetchingPool.value) return;
             isFetchingPool.value = true;
-            syncStatus.value = 'Conectando a Mysterium...';
-            const targetUrl = "https://discovery.mysterium.network/api/v3/proposals?location_country=GB&ip_type=residential";
+            showStatus(forceLive ? 'Consultando Mysterium en vivo...' : 'Conectando a Mysterium...', 0);
+
+            const targetUrl = 'https://discovery.mysterium.network/api/v3/proposals?location_country=GB&ip_type=residential';
             const failLog = [];
+            let staleSnapshot = null;
 
-            // PASO 1 (vía garantizada): snapshot que guarda el GitHub Action cada 5 min
-            // en data/nodes-gb.json. Mismo origen que la página -> nunca hay CORS aquí.
-            // Sin límite de antigüedad: siempre que el archivo tenga nodos, se usa directo
-            // (con el Action corriendo cada 5 min, nunca se aleja mucho de "en vivo").
-            try {
-                const localRes = await fetch(`data/nodes-gb.json?t=${Date.now()}`, { cache: 'no-store' });
-                if (localRes.ok) {
-                    const localParsed = JSON.parse(await localRes.text());
-                    const nodos = Array.isArray(localParsed) ? localParsed : localParsed.nodes; // compat. formato viejo
-                    const fetchedAt = localParsed.fetched_at ? new Date(localParsed.fetched_at) : null;
-                    const minutosAtras = fetchedAt ? Math.round((Date.now() - fetchedAt.getTime()) / 60000) : null;
+            // PASO 1: Snapshot local de GitHub Actions (solo si es fresco <= MAX_SNAPSHOT_MINUTES y no se forzó En Vivo)
+            if (!forceLive) {
+                try {
+                    const localRes = await fetch(`data/nodes-gb.json?t=${Date.now()}`, { cache: 'no-store' });
+                    if (localRes.ok) {
+                        const localParsed = JSON.parse(await localRes.text());
+                        const nodos = Array.isArray(localParsed) ? localParsed : localParsed.nodes;
+                        const fetchedAt = localParsed.fetched_at ? new Date(localParsed.fetched_at) : null;
+                        const fetchedMs = fetchedAt && !isNaN(fetchedAt.getTime()) ? fetchedAt.getTime() : null;
+                        const minutosAtras = fetchedMs ? Math.max(0, Math.round((Date.now() - fetchedMs) / 60000)) : null;
 
-                    if (Array.isArray(nodos) && nodos.length > 0 && nodos[0].provider_id) {
-                        console.log(`¡Éxito usando: snapshot local (hace ${minutosAtras ?? '?'} min)!`);
-                        processNodeData(nodos);
-                        showStatus(`Nodos actualizados (hace ${minutosAtras ?? 0} min).`);
-                        isFetchingPool.value = false;
-                        setTimeout(() => { syncStatus.value = ''; }, 4000);
-                        return;
+                        if (Array.isArray(nodos) && nodos.length > 0 && nodos[0].provider_id) {
+                            if (minutosAtras !== null && minutosAtras <= MAX_SNAPSHOT_MINUTES) {
+                                const count = processNodeData(nodos, { replacePool: true });
+                                lastFetchInfo.value = { source: 'Snapshot GitHub', timestamp: fetchedMs, stale: false };
+                                showStatus(`Nodos frescos: ${count} disponibles (snapshot hace ${minutosAtras} min).`, 4000);
+                                isFetchingPool.value = false;
+                                return;
+                            }
+                            staleSnapshot = { nodos, fetchedMs, minutosAtras };
+                            failLog.push(`Snapshot local viejo (hace ${minutosAtras ?? '?'} min > ${MAX_SNAPSHOT_MINUTES} min)`);
+                        } else {
+                            failLog.push('Snapshot local vacío');
+                        }
                     } else {
-                        failLog.push('Snapshot local: vacío todavía');
+                        failLog.push(`Snapshot local HTTP ${localRes.status}`);
                     }
-                } else {
-                    failLog.push('Snapshot local: aún no existe (corre el Action una vez desde la pestaña Actions de GitHub)');
+                } catch (e) {
+                    failLog.push(`Snapshot local: ${e.message}`);
                 }
-            } catch (e) {
-                failLog.push(`Snapshot local: ${e.message}`);
             }
 
-
-            // PASO 2 (respaldo en vivo): si el snapshot no sirvió, prueba proxies en paralelo.
-            // NOTA: corsproxy.io restringió su plan gratuito solo a "localhost" en 2026,
-            // por eso se dejó de último. Cada intento tiene timeout propio para que uno
-            // caído no frene a los demás.
-            syncStatus.value = 'Snapshot no disponible, probando proxies en vivo...';
+            // PASO 2: Proxies en vivo en paralelo
+            showStatus('Consultando nodos en vivo (proxies)...', 0);
             const attempts = [
                 { name: 'AllOrigins', url: `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}` },
                 { name: 'CodeTabs', url: `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetUrl)}` },
                 { name: 'Corsfix', url: `https://proxy.corsfix.com/?${targetUrl}` },
                 { name: 'CorsX2U', url: `https://cors.x2u.in/${targetUrl}` },
                 { name: 'ThingProxy', url: `https://thingproxy.freeboard.io/fetch/${targetUrl}` },
-                { name: 'CorsProxy.io (fallback)', url: `https://corsproxy.io/?url=${encodeURIComponent(targetUrl)}` }
+                { name: 'CorsProxy.io', url: `https://corsproxy.io/?url=${encodeURIComponent(targetUrl)}` }
             ];
 
             const tryAttempt = async (attempt) => {
                 const controller = new AbortController();
-                const timeout = setTimeout(() => controller.abort(), 9000);
+                const timeout = setTimeout(() => controller.abort(), 10000);
                 try {
                     const res = await fetch(attempt.url, {
                         headers: { 'Accept': 'application/json' },
@@ -529,10 +641,9 @@ createApp({
                     const text = await res.text();
                     const parsed = JSON.parse(text);
                     if (Array.isArray(parsed) && parsed.length > 0 && parsed[0].provider_id) {
-                        console.log(`¡Éxito usando: ${attempt.name}!`);
-                        return parsed;
+                        return { name: attempt.name, nodes: parsed };
                     }
-                    throw new Error('Respuesta sin nodos válidos');
+                    throw new Error('Sin nodos válidos');
                 } catch (e) {
                     failLog.push(`${attempt.name}: ${e.name === 'AbortError' ? 'Timeout' : e.message}`);
                     throw e;
@@ -541,22 +652,32 @@ createApp({
                 }
             };
 
-            let data = null;
+            let liveResult = null;
             try {
-                data = await Promise.any(attempts.map(tryAttempt));
-            } catch (aggregateError) {
-                data = null;
+                liveResult = await Promise.any(attempts.map(tryAttempt));
+            } catch (_) {
+                liveResult = null;
             }
 
-            if (data && Array.isArray(data)) {
-                processNodeData(data);
+            if (liveResult && Array.isArray(liveResult.nodes)) {
+                const count = processNodeData(liveResult.nodes, { replacePool: true });
+                lastFetchInfo.value = { source: `En Vivo (${liveResult.name})`, timestamp: Date.now(), stale: false };
+                showStatus(`¡Radar en vivo! ${count} nodos frescos vía ${liveResult.name}.`, 4000);
+            } else if (staleSnapshot) {
+                const count = processNodeData(staleSnapshot.nodos, { replacePool: true });
+                lastFetchInfo.value = {
+                    source: 'Snapshot atrasado',
+                    timestamp: staleSnapshot.fetchedMs || Date.now(),
+                    stale: true
+                };
+                showStatus(`⚠️ Proxies caídos. Se cargó snapshot de hace ${staleSnapshot.minutosAtras ?? '?'} min (${count} nodos).`, 6000);
             } else {
                 console.warn('Fallos detallados:', failLog);
-                alert(`🚫 ERROR: Ni el snapshot ni los proxies lograron la conexión.\n\nDetalle:\n${failLog.join('\n')}\n\nUsa el botón verde 'Subir JSON Manual' mientras tanto.`);
-                syncStatus.value = 'Error de conexión.';
+                alert(`🚫 ERROR: No se pudo conectar ni al snapshot ni a los proxies en vivo.\n\nDetalle:\n${failLog.join('\n')}\n\nUsa el botón verde 'Subir JSON Manual' mientras tanto.`);
+                showStatus('Error de conexión.', 4000);
             }
+
             isFetchingPool.value = false;
-            setTimeout(() => { syncStatus.value = ''; }, 4000);
         };
 
         const importPoolJSON = (event) => {
@@ -565,37 +686,34 @@ createApp({
             const reader = new FileReader();
             reader.onload = (e) => {
                 try {
-                    const data = JSON.parse(e.target.result);
-                    if (Array.isArray(data)) {
-                        processNodeData(data);
-                        showStatus('JSON Manual añadido al pool exitosamente sin borrar los anteriores.');
-                    } else if (data.contents) {
-                        processNodeData(JSON.parse(data.contents));
-                        showStatus('JSON Manual añadido al pool exitosamente.');
-                    } else {
-                        throw new Error("Formato inválido");
-                    }
-                } catch (err) {
-                    alert("🚫 Error al leer el archivo JSON.");
+                    const parsed = JSON.parse(e.target.result);
+                    let nodes = null;
+                    if (Array.isArray(parsed)) nodes = parsed;
+                    else if (Array.isArray(parsed.nodes)) nodes = parsed.nodes;
+                    else if (parsed.contents) nodes = JSON.parse(parsed.contents);
+
+                    if (!Array.isArray(nodes)) throw new Error('Formato inválido');
+                    const count = processNodeData(nodes, { replacePool: true });
+                    lastFetchInfo.value = { source: 'JSON Manual', timestamp: Date.now(), stale: false };
+                    showStatus(`JSON Manual cargado: ${count} nodos limpios disponibles.`, 4000);
+                } catch (_) {
+                    alert('🚫 Error al leer el archivo JSON.');
                 }
-                event.target.value = null; 
+                event.target.value = null;
             };
             reader.readAsText(file);
         };
 
         const burnDirectlyFromPool = (nodeId) => {
-            if (!blacklist.value.includes(nodeId)) {
-                blacklist.value.unshift(nodeId);
-                pool.value = pool.value.filter(n => n.id !== nodeId);
-                showStatus(`Nodo ${nodeId} enviado a cuarentena.`);
+            const cleanId = normalizeNodeId(nodeId);
+            if (cleanId && !blacklist.value.includes(cleanId)) {
+                blacklist.value.unshift(cleanId);
+                pool.value = pool.value.filter(n => n.id !== cleanId);
+                showStatus(`Nodo ${cleanId} enviado a cuarentena.`);
             }
         };
 
-        // --- NODOS VERIFICADOS: ya probados a mano y confirmados buenos, reservados para asignar ---
-        const showVerifyModal = ref(false);
-        const nodeToVerify = ref(null); // objeto completo del nodo (ciudad/isp/calidad), no solo el id
-        const notaVerificacion = ref('');
-
+        // --- NODOS VERIFICADOS ---
         const openVerifyModal = (nodeId) => {
             const nodo = pool.value.find(n => n.id === nodeId);
             if (!nodo) return;
@@ -608,11 +726,13 @@ createApp({
         const confirmSaveVerified = () => {
             if (!nodeToVerify.value) return;
             const nodo = nodeToVerify.value;
-            verificados.value.unshift({
-                ...nodo,
-                nota: notaVerificacion.value.trim(),
-                fechaGuardado: new Date().toISOString()
-            });
+            if (!verificados.value.some(v => v.id === nodo.id)) {
+                verificados.value.unshift({
+                    ...nodo,
+                    nota: notaVerificacion.value.trim(),
+                    fechaGuardado: new Date().toISOString()
+                });
+            }
             pool.value = pool.value.filter(n => n.id !== nodo.id);
             showVerifyModal.value = false;
             showStatus(`Nodo ${nodo.id} guardado en Verificados.`);
@@ -621,21 +741,24 @@ createApp({
         const devolverAlPool = (nodeId) => {
             const nodo = verificados.value.find(n => n.id === nodeId);
             if (!nodo) return;
-            const { nota, fechaGuardado, ...nodoLimpio } = nodo; // se quitan los datos propios de "verificado" al volver al pool
-            pool.value.unshift(nodoLimpio);
+            const { nota, fechaGuardado, ...nodoLimpio } = nodo;
+            if (!pool.value.some(n => n.id === nodoLimpio.id)) {
+                pool.value.unshift(nodoLimpio);
+            }
             verificados.value = verificados.value.filter(n => n.id !== nodeId);
             showStatus(`Nodo ${nodeId} devuelto al Pool.`);
         };
 
         const burnFromVerified = (nodeId) => {
-            if (!blacklist.value.includes(nodeId)) {
-                blacklist.value.unshift(nodeId);
-                verificados.value = verificados.value.filter(n => n.id !== nodeId);
-                showStatus(`Nodo ${nodeId} enviado a cuarentena desde Verificados.`);
+            const cleanId = normalizeNodeId(nodeId);
+            if (cleanId && !blacklist.value.includes(cleanId)) {
+                blacklist.value.unshift(cleanId);
+                verificados.value = verificados.value.filter(n => n.id !== cleanId);
+                showStatus(`Nodo ${cleanId} enviado a cuarentena desde Verificados.`);
             }
         };
 
-        // --- ASIGNACIÓN DE NODO A CUENTA DESDE POOL ---
+        // --- ASIGNACIÓN DE NODO A CUENTA ---
         const openAccountSelectModal = (nodeId) => {
             nodeToAssign.value = nodeId;
             const nodo = pool.value.find(n => n.id === nodeId) || verificados.value.find(n => n.id === nodeId);
@@ -644,7 +767,6 @@ createApp({
             reinitIcons();
         };
 
-        // Cuántas cuentas activas (con nodo asignado) hay ahora mismo en cada ciudad
         const cityCounts = computed(() => {
             const counts = {};
             accounts.value.forEach(a => {
@@ -654,28 +776,28 @@ createApp({
             });
             return counts;
         });
+
         const cuentasEnCiudad = (city) => cityCounts.value[city] || 0;
 
         const confirmAssign = (uid) => {
             const acc = accounts.value.find(a => a.uid === uid);
-            if(acc) {
-                const yaHayEnEsaCiudad = cuentasEnCiudad(nodeToAssignCity.value);
-                if (nodeToAssignCity.value && yaHayEnEsaCiudad >= maxPorCiudad.value) {
-                    const seguro = confirm(`⚠️ Ya hay ${yaHayEnEsaCiudad} cuenta(s) en "${nodeToAssignCity.value}" (tope: ${maxPorCiudad.value}).\n\nPara mayor seguridad entre cuentas, se recomienda no repetir localización.\n\n¿Asignar de todas formas?`);
-                    if (!seguro) return;
-                }
-                acc.nodeId = nodeToAssign.value;
-                acc.city = nodeToAssignCity.value;
-                acc.ip = ''; 
-                acc.isp = 'Desconocido';
-                acc.county = 'Desconocido';
-                acc.previousIp = null;
-                showAccountSelectModal.value = false;
-                showStatus(`Nodo asignado con éxito a ${acc.name}`);
-                
-                pool.value = pool.value.filter(n => n.id !== nodeToAssign.value);
-                verificados.value = verificados.value.filter(n => n.id !== nodeToAssign.value);
+            if (!acc) return;
+            const yaHayEnEsaCiudad = cuentasEnCiudad(nodeToAssignCity.value);
+            if (nodeToAssignCity.value && yaHayEnEsaCiudad >= maxPorCiudad.value) {
+                const seguro = confirm(`⚠️ Ya hay ${yaHayEnEsaCiudad} cuenta(s) en "${nodeToAssignCity.value}" (tope: ${maxPorCiudad.value}).\n\nPara mayor seguridad entre cuentas, se recomienda no repetir localización.\n\n¿Asignar de todas formas?`);
+                if (!seguro) return;
             }
+            acc.nodeId = nodeToAssign.value;
+            acc.city = nodeToAssignCity.value;
+            acc.ip = '';
+            acc.isp = 'Desconocido';
+            acc.county = 'Desconocido';
+            acc.previousIp = null;
+            showAccountSelectModal.value = false;
+            showStatus(`Nodo asignado con éxito a ${acc.name}`);
+
+            pool.value = pool.value.filter(n => n.id !== nodeToAssign.value);
+            verificados.value = verificados.value.filter(n => n.id !== nodeToAssign.value);
         };
 
         const togglePoolSort = (field) => {
@@ -685,15 +807,17 @@ createApp({
         };
 
         const filteredPool = computed(() => {
-            let result = pool.value;
+            const blockedSet = new Set(blacklist.value);
+            const usedSet = new Set(accounts.value.map(a => normalizeNodeId(a.nodeId)).filter(Boolean));
+            const verifiedSet = new Set(verificados.value.map(v => normalizeNodeId(v.id)).filter(Boolean));
 
-            // EL FILTRO EN TIEMPO REAL: LA LISTA NEGRA BORRA DE INMEDIATO DEL POOL
-            result = result.filter(n => !blacklist.value.includes(n.id));
-
-            // Refuerzo: oculta cualquier nodo viejo guardado en tu navegador de antes de
-            // limitar las ISP (no hace falta borrar nada, esto ya lo filtra en la vista).
-            result = result.filter(n => isIspPermitida(n.asn_isp));
-            result = result.filter(n => (n.region || '').toLowerCase() === 'england');
+            let result = pool.value.filter(n =>
+                !blockedSet.has(n.id) &&
+                !usedSet.has(n.id) &&
+                !verifiedSet.has(n.id) &&
+                isIspPermitida(n.asn_isp) &&
+                (n.region || '').toLowerCase() === 'england'
+            );
 
             if (poolFilters.value.nodeId) {
                 const s = poolFilters.value.nodeId.toLowerCase().trim();
@@ -707,9 +831,9 @@ createApp({
                 const s = poolFilters.value.city.toLowerCase().trim();
                 result = result.filter(n => (n.city || '').toLowerCase().includes(s));
             }
+
             let minQAplicado = null;
             if (poolFilters.value.minQuality !== '' && poolFilters.value.minQuality !== null && poolFilters.value.minQuality !== undefined) {
-                // Acepta "2.5" o "2,5" (el input es de texto, no number, para que no se coma el valor por el separador decimal del navegador)
                 const minQ = parseFloat(String(poolFilters.value.minQuality).replace(',', '.'));
                 if (!isNaN(minQ)) {
                     minQAplicado = minQ;
@@ -721,15 +845,18 @@ createApp({
                 result = [...result].sort((a, b) => {
                     let valA = a[poolSort.value.field] || '';
                     let valB = b[poolSort.value.field] || '';
-                    if (poolSort.value.field === 'q_score') return poolSort.value.desc ? parseFloat(valA) - parseFloat(valB) : parseFloat(valB) - parseFloat(valA);
-                    valA = valA.toLowerCase(); valB = valB.toLowerCase();
+                    if (poolSort.value.field === 'q_score') {
+                        return poolSort.value.desc
+                            ? parseFloat(valA) - parseFloat(valB)
+                            : parseFloat(valB) - parseFloat(valA);
+                    }
+                    valA = valA.toLowerCase();
+                    valB = valB.toLowerCase();
                     if (valA < valB) return poolSort.value.desc ? 1 : -1;
                     if (valA > valB) return poolSort.value.desc ? -1 : 1;
                     return 0;
                 });
             } else if (minQAplicado !== null) {
-                // Con un mínimo de calidad puesto, se muestra empezando desde ese mínimo
-                // hacia arriba (2.1, 2.2, 2.3...), en vez del más alto primero.
                 result = [...result].sort((a, b) => parseFloat(a.q_score) - parseFloat(b.q_score));
             } else {
                 result = [...result].sort((a, b) => parseFloat(b.q_score) - parseFloat(a.q_score));
@@ -740,19 +867,20 @@ createApp({
         // --- DASHBOARD CHARTS ---
         const ispStats = computed(() => {
             const counts = {};
-            const accountsWithIp = accounts.value.filter(a => a.ip && a.ip !== 'Pendiente').length || 1; 
+            const accountsWithIp = accounts.value.filter(a => a.ip && a.ip !== 'Pendiente').length || 1;
             accounts.value.forEach(acc => {
                 if (acc.isp && acc.isp !== 'Desconocido') {
-                    let shortIsp = acc.isp.split(',')[0].substring(0, 18);
+                    const shortIsp = acc.isp.split(',')[0].substring(0, 18);
                     counts[shortIsp] = (counts[shortIsp] || 0) + 1;
                 }
             });
             return Object.entries(counts)
                 .map(([name, count]) => ({ name, count, percentage: Math.round((count / accountsWithIp) * 100) }))
-                .sort((a, b) => b.count - a.count); 
+                .sort((a, b) => b.count - a.count);
         });
 
         const updateCharts = () => {
+            if (currentTab.value !== 'dashboard') return;
             nextTick(() => {
                 const ctx = document.getElementById('ispChart');
                 if (!ctx) return;
@@ -762,55 +890,83 @@ createApp({
                 chartInstance = new Chart(ctx, {
                     type: 'doughnut',
                     data: {
-                        labels: labels,
+                        labels,
                         datasets: [{
-                            data: data,
-                            backgroundColor: ['rgba(79, 70, 229, 0.9)', 'rgba(16, 185, 129, 0.9)', 'rgba(244, 63, 94, 0.9)', 'rgba(245, 158, 11, 0.9)', 'rgba(14, 165, 233, 0.9)', 'rgba(168, 85, 247, 0.9)'],
+                            data,
+                            backgroundColor: [
+                                'rgba(79, 70, 229, 0.9)',
+                                'rgba(16, 185, 129, 0.9)',
+                                'rgba(244, 63, 94, 0.9)',
+                                'rgba(245, 158, 11, 0.9)',
+                                'rgba(14, 165, 233, 0.9)',
+                                'rgba(168, 85, 247, 0.9)'
+                            ],
                             borderColor: '#1e293b',
                             borderWidth: 3
                         }]
                     },
-                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, cutout: '65%' }
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        cutout: '65%'
+                    }
                 });
             });
         };
 
+        watch(ispStats, () => updateCharts(), { deep: true });
+
+        // --- CUARENTENA ---
         const processBulkBlacklist = () => {
-            if(!bulkBlacklistText.value.trim()) return;
+            if (!bulkBlacklistText.value.trim()) return;
             const rawItems = bulkBlacklistText.value.split(/[\n,\s]+/);
+            const existentes = new Set(blacklist.value);
+            const agregados = [];
+
             rawItems.forEach(item => {
                 const limpio = item.trim();
-                if(limpio.length >= 10 && !blacklist.value.includes(limpio)) { 
-                    const truncado = limpio.length > 15 ? limpio.substring(0, 14) : limpio;
-                    blacklist.value.unshift(truncado);
+                if (limpio.length >= 10) {
+                    const truncado = normalizeNodeId(limpio);
+                    if (truncado && !existentes.has(truncado)) {
+                        existentes.add(truncado);
+                        agregados.push(truncado);
+                    }
                 }
             });
-            bulkBlacklistText.value = ''; 
-            showStatus('Nodos enviados a Cuarentena.');
+
+            if (agregados.length > 0) {
+                blacklist.value.unshift(...agregados);
+                const nuevosSet = new Set(agregados);
+                pool.value = pool.value.filter(n => !nuevosSet.has(n.id));
+                verificados.value = verificados.value.filter(n => !nuevosSet.has(n.id));
+            }
+            bulkBlacklistText.value = '';
+            showStatus(`${agregados.length} nodo(s) enviados a Cuarentena.`);
         };
+
         const removeBlacklistNode = (nodeIdOValor) => {
             blacklist.value = blacklist.value.filter(n => n !== nodeIdOValor);
         };
 
-        // Un nodo en cuarentena está "activo" si sigue apareciendo en la última extracción completa
-        // de la API (en cualquier país/ISP). Si nodosVistosApi está vacío (nunca se ha extraído en
-        // esta sesión/navegador), se muestra todo como activo para no ocultar nada sin evidencia.
+        const vistosApiSet = computed(() => new Set(nodosVistosApi.value));
+
         const blacklistActivos = computed(() => {
             if (nodosVistosApi.value.length === 0) return blacklist.value;
-            return blacklist.value.filter(id => nodosVistosApi.value.includes(id));
+            return blacklist.value.filter(id => vistosApiSet.value.has(id));
         });
+
         const blacklistArchivados = computed(() => {
             if (nodosVistosApi.value.length === 0) return [];
-            return blacklist.value.filter(id => !nodosVistosApi.value.includes(id));
+            return blacklist.value.filter(id => !vistosApiSet.value.has(id));
         });
+
         const toggleArchivedQuarantine = () => {
             showArchivedQuarantine.value = !showArchivedQuarantine.value;
             reinitIcons();
         };
 
         const exportQuarantineExcel = () => {
-            // .xlsx real (no CSV): las columnas quedan en celdas de verdad desde el
-            // primer momento, sin depender de si el Excel usa coma o punto y coma.
             const activos = blacklistActivos.value;
             const archivados = blacklistArchivados.value;
             const totalFilas = Math.max(activos.length, archivados.length);
@@ -829,15 +985,27 @@ createApp({
             XLSX.writeFile(libro, `Nodos_Bloqueados_${fechaArchivo}.xlsx`);
             showStatus('Lista de nodos bloqueados exportada (.xlsx).');
         };
-        const copyToClipboard = async (text, type = 'Dato') => { try { await navigator.clipboard.writeText(text); showStatus(`¡${type} Copiado!`); } catch (err) {} };
 
-        // --- RESPALDO MANUAL: TÚ TIENES EL CONTROL, NO DEPENDE DEL NAVEGADOR ---
+        const copyToClipboard = async (text, type = 'Dato') => {
+            try {
+                await navigator.clipboard.writeText(text);
+                showStatus(`¡${type} copiado!`);
+            } catch (_) {}
+        };
+
+        // --- RESPALDO COMPLETO (v2 — compatible con backups viejos v1) ---
         const downloadBackup = () => {
             const backup = {
+                version: 2,
                 fecha: new Date().toISOString(),
                 accounts: accounts.value,
                 blacklist: blacklist.value,
-                pool: pool.value
+                pool: pool.value,
+                verificados: verificados.value,
+                encuestasBloqueadas: encuestasBloqueadas.value,
+                maxPorCiudad: maxPorCiudad.value,
+                nodosVistosApi: nodosVistosApi.value,
+                lastFetchInfo: lastFetchInfo.value
             };
             const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
@@ -849,13 +1017,13 @@ createApp({
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
-            showStatus('¡Respaldo descargado!');
+            showStatus('¡Respaldo completo descargado!');
         };
 
         const restoreBackup = (event) => {
             const file = event.target.files[0];
             if (!file) return;
-            const confirmed = confirm('Esto va a REEMPLAZAR tus cuentas, lista negra y pool actuales por los del archivo de respaldo. ¿Continuar?');
+            const confirmed = confirm('Esto va a REEMPLAZAR tus datos actuales por los del archivo de respaldo. ¿Continuar?');
             if (!confirmed) { event.target.value = null; return; }
 
             const reader = new FileReader();
@@ -863,27 +1031,37 @@ createApp({
                 try {
                     const data = JSON.parse(e.target.result);
                     if (!data || typeof data !== 'object') throw new Error('Formato inválido');
-                    accounts.value = Array.isArray(data.accounts) ? data.accounts : accounts.value;
-                    blacklist.value = Array.isArray(data.blacklist) ? data.blacklist : blacklist.value;
-                    pool.value = Array.isArray(data.pool) ? data.pool : pool.value;
+
+                    if (Array.isArray(data.accounts)) accounts.value = data.accounts.map(normalizeAccount);
+                    if (Array.isArray(data.blacklist)) {
+                        blacklist.value = Array.from(new Set(data.blacklist.map(normalizeNodeId).filter(Boolean)));
+                    }
+                    if (Array.isArray(data.pool)) pool.value = data.pool;
+                    if (Array.isArray(data.verificados)) verificados.value = data.verificados;
+                    if (Array.isArray(data.encuestasBloqueadas)) encuestasBloqueadas.value = dedupeEncuestas(data.encuestasBloqueadas);
+                    if (typeof data.maxPorCiudad === 'number' && data.maxPorCiudad > 0) maxPorCiudad.value = data.maxPorCiudad;
+                    if (Array.isArray(data.nodosVistosApi)) nodosVistosApi.value = data.nodosVistosApi;
+                    if (data.lastFetchInfo && data.lastFetchInfo.timestamp) lastFetchInfo.value = data.lastFetchInfo;
+
+                    purgeNonAllowedIsps();
                     reinitIcons();
                     updateCharts();
                     showStatus('¡Respaldo restaurado con éxito!');
-                } catch (err) {
+                } catch (_) {
                     alert('🚫 Error al leer el archivo de respaldo. Verifica que sea el JSON correcto.');
                 }
                 event.target.value = null;
             };
             reader.readAsText(file);
         };
-        const showStatus = (msg) => { syncStatus.value = msg; setTimeout(() => { syncStatus.value = ''; }, 3000); };
-        const reinitIcons = () => { nextTick(() => { if(window.lucide) lucide.createIcons(); }); };
-        
-        onMounted(() => { 
-            loadData(); 
+
+        onMounted(() => {
+            loadData();
             purgeNonAllowedIsps();
-            reinitIcons(); 
+            reinitIcons();
             updateCharts();
+            // Refresca el contador de minutos ("hace X min") cada 30 segundos
+            setInterval(() => { nowTick.value = Date.now(); }, 30000);
         });
 
         watch(currentTab, () => {
@@ -892,12 +1070,12 @@ createApp({
         });
 
         return {
-            currentTab, isSidebarOpen, toggleSidebar, accounts, pool, blacklist, syncStatus, bulkBlacklistText, 
+            currentTab, isSidebarOpen, toggleSidebar, accounts, pool, blacklist, syncStatus, bulkBlacklistText,
             collisionCount, hasCollision, addAccount, removeAccount, deleteAllAccounts, processBulkBlacklist, removeBlacklistNode,
             fetchMysteriumAPI, importPoolJSON, copyToClipboard, burnDirectlyFromPool, burnNodeFromAccount,
-            filteredPool, poolFilters, poolSort, togglePoolSort,
+            filteredPool, poolFilters, poolSort, togglePoolSort, lastFetchBadge,
             processedAccounts, accountSearch, accountSort, toggleAccountSort,
-            showBulkLoadModal, bulkLoadText, processBulkLoad, fetchSingleISP, forceEnrichmentSweep,
+            showBulkLoadModal, bulkLoadText, bulkReplaceExisting, processBulkLoad, fetchSingleISP, forceEnrichmentSweep,
             ispStats, autoDetectIP, manualIPCheck, undoIp,
             showAccountSelectModal, nodeToAssign, nodeToAssignCity, openAccountSelectModal, confirmAssign,
             downloadBackup, restoreBackup, isFetchingPool,

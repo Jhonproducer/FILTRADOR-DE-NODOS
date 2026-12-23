@@ -37,7 +37,7 @@
                         </svg>
                     </div>
                     <h1 class="text-2xl font-black tracking-widest text-white">ALIENS<span class="text-indigo-500">.sys</span></h1>
-                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-2 font-bold">Protocolo de Red v3 · Live</p>
+                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-2 font-bold">Protocolo de Red v3.1 · Live</p>
                 </div>
 
                 <nav class="flex-1 px-4 py-6 space-y-3">
@@ -263,7 +263,7 @@
                         <div class="flex flex-wrap justify-between items-center gap-4">
 
                             <div class="flex flex-wrap gap-3">
-                                <button @click="fetchMysteriumAPI" :disabled="isFetchingPool" :class="isFetchingPool ? 'opacity-50 cursor-not-allowed' : 'hover:bg-indigo-500'" class="bg-indigo-600 text-white px-6 py-3 rounded-xl text-sm font-black transition-all shadow-[0_0_15px_rgba(79,70,229,0.45)] flex items-center gap-2.5" title="Trae en tiempo real los nodos WireGuard activos de Inglaterra ahora mismo">
+                                <button @click="fetchMysteriumAPI" :disabled="isFetchingPool" :class="isFetchingPool ? 'opacity-50 cursor-not-allowed' : 'hover:bg-indigo-500'" class="bg-indigo-600 text-white px-6 py-3 rounded-xl text-sm font-black transition-all shadow-[0_0_15px_rgba(79,70,229,0.45)] flex items-center gap-2.5" title="Trae en tiempo real TODOS los nodos WireGuard activos de Inglaterra ahora mismo">
                                     <i data-lucide="zap" class="w-5 h-5"></i> {{ isFetchingPool ? 'Extrayendo en vivo...' : 'Extraer en Vivo' }}
                                 </button>
 
@@ -282,25 +282,36 @@
                             </div>
                         </div>
 
-                        <div class="grid grid-cols-2 md:grid-cols-5 gap-4 bg-slate-800 p-3 rounded-xl border border-slate-700">
+                        <div class="grid grid-cols-1 md:grid-cols-6 gap-4 bg-slate-800 p-3 rounded-xl border border-slate-700">
                             <div class="flex items-center bg-slate-900 rounded-lg px-3 border border-slate-700 focus-within:border-indigo-500 transition-colors">
-                                <i data-lucide="hash" class="w-4 h-4 text-slate-500 mr-2"></i>
-                                <input type="text" v-model="poolFilters.nodeId" placeholder="Buscar por ID de Nodo..." class="w-full bg-transparent py-2 text-sm outline-none font-bold text-white">
+                                <i data-lucide="hash" class="w-4 h-4 text-slate-500 mr-2 shrink-0"></i>
+                                <input type="text" v-model="poolFilters.nodeId" placeholder="ID de Nodo..." class="w-full bg-transparent py-2 text-sm outline-none font-bold text-white">
+                            </div>
+
+                            <!-- LISTA DESPLEGABLE DE ISPs EXACTAS (ASN + OPERADORA) -->
+                            <div class="md:col-span-2 flex items-center bg-slate-900 rounded-lg px-3 border border-indigo-700/60 focus-within:border-indigo-400 transition-colors" title="Filtra por ISP exacta con su ASN (BT, Plusnet, EE, Sky, Virgin, etc. por separado)">
+                                <i data-lucide="building-2" class="w-4 h-4 text-indigo-400 mr-2 shrink-0"></i>
+                                <select v-model="poolFilters.isp" class="w-full bg-slate-900 py-2 text-sm outline-none font-bold text-white cursor-pointer truncate">
+                                    <option value="" class="bg-slate-900 text-white">Todas las ISPs ({{ totalPoolCount }})</option>
+                                    <option value="__TOP5__" class="bg-slate-900 text-indigo-300 font-bold">★ Solo mis 5 ISPs fijas ({{ top5PoolCount }})</option>
+                                    <optgroup label="ISPs exactas (ASN + Operadora)" class="bg-slate-950 text-slate-400 font-bold">
+                                        <option v-for="opt in availableIspOptions" :key="opt.value" :value="opt.value" class="bg-slate-900 text-white">
+                                            {{ opt.label }} ({{ opt.count }})
+                                        </option>
+                                    </optgroup>
+                                </select>
+                            </div>
+
+                            <div class="flex items-center bg-slate-900 rounded-lg px-3 border border-slate-700 focus-within:border-indigo-500 transition-colors">
+                                <i data-lucide="map-pin" class="w-4 h-4 text-slate-500 mr-2 shrink-0"></i>
+                                <input type="text" v-model="poolFilters.city" placeholder="Ciudad..." class="w-full bg-transparent py-2 text-sm outline-none font-bold text-white">
                             </div>
                             <div class="flex items-center bg-slate-900 rounded-lg px-3 border border-slate-700 focus-within:border-indigo-500 transition-colors">
-                                <i data-lucide="building-2" class="w-4 h-4 text-slate-500 mr-2"></i>
-                                <input type="text" v-model="poolFilters.isp" placeholder="Buscar ISP / ASN..." class="w-full bg-transparent py-2 text-sm outline-none font-bold text-white">
-                            </div>
-                            <div class="flex items-center bg-slate-900 rounded-lg px-3 border border-slate-700 focus-within:border-indigo-500 transition-colors">
-                                <i data-lucide="map-pin" class="w-4 h-4 text-slate-500 mr-2"></i>
-                                <input type="text" v-model="poolFilters.city" placeholder="Buscar Ciudad..." class="w-full bg-transparent py-2 text-sm outline-none font-bold text-white">
-                            </div>
-                            <div class="flex items-center bg-slate-900 rounded-lg px-3 border border-slate-700 focus-within:border-indigo-500 transition-colors">
-                                <i data-lucide="star" class="w-4 h-4 text-slate-500 mr-2"></i>
+                                <i data-lucide="star" class="w-4 h-4 text-slate-500 mr-2 shrink-0"></i>
                                 <input type="text" inputmode="decimal" v-model="poolFilters.minQuality" placeholder="Min Calidad (ej. 2.5)" class="w-full bg-transparent py-2 text-sm outline-none font-black text-indigo-400">
                             </div>
                             <div class="flex items-center bg-slate-900 rounded-lg px-3 border border-amber-700/50 focus-within:border-amber-500 transition-colors" title="Máximo de cuentas activas permitidas en una misma ciudad">
-                                <i data-lucide="shield-check" class="w-4 h-4 text-amber-500 mr-2"></i>
+                                <i data-lucide="shield-check" class="w-4 h-4 text-amber-500 mr-2 shrink-0"></i>
                                 <span class="text-xs text-slate-400 font-bold whitespace-nowrap">Tope/ciudad:</span>
                                 <input type="number" min="1" v-model.number="maxPorCiudad" class="w-full bg-transparent py-2 pl-2 text-sm outline-none font-black text-amber-400">
                             </div>
@@ -346,7 +357,7 @@
                                     </td>
                                 </tr>
                                 <tr v-if="filteredPool.length === 0">
-                                    <td colspan="4" class="p-16 text-center text-slate-500 font-bold text-lg border-dashed border-2 border-slate-700 m-4 rounded-xl">Pulsa "Extraer en Vivo" o sube un JSON para ver los nodos WireGuard activos ahora mismo.</td>
+                                    <td colspan="4" class="p-16 text-center text-slate-500 font-bold text-lg border-dashed border-2 border-slate-700 m-4 rounded-xl">Pulsa "Extraer en Vivo" o cambia la ISP en la lista desplegable para ver los nodos disponibles.</td>
                                 </tr>
                             </tbody>
                         </table>

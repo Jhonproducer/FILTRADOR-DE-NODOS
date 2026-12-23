@@ -2,6 +2,9 @@ const { createApp, ref, computed, watch, onMounted, nextTick } = Vue;
 
 const generateUid = () => Date.now().toString(36) + Math.random().toString(36).substring(2);
 
+// Puente propio en Cloudflare Workers: consulta Mysterium en tiempo real (GB + residencial + WireGuard) sin CORS
+const CLOUDFLARE_WORKER_URL = 'https://mysterium-puente.jhonfranknavarrosomoza.workers.dev/';
+
 const STORAGE_KEYS = {
     accounts: 'vpn_nexus_acc',
     blacklist: 'vpn_nexus_blk',
@@ -13,9 +16,8 @@ const STORAGE_KEYS = {
     lastFetch: 'vpn_nexus_last_fetch'
 };
 
-// Antigüedad máxima (en minutos) para aceptar data/nodes-gb.json como "fresco".
-// Si supera este tiempo, el sistema salta automáticamente a los proxies en vivo.
-const MAX_SNAPSHOT_MINUTES = 15;
+// Minutos tras los cuales la etiqueta pasa a ámbar para recordarte refrescar en vivo
+const FRESH_BADGE_MINUTES = 15;
 
 // ISPs permitidas (BT Broadband sin EE/Plusnet; Sky UK; Virgin Media; TalkTalk; Vodafone)
 const ISP_PERMITIDAS = [
@@ -97,7 +99,7 @@ createApp({
         const poolFilters = ref({ nodeId: '', isp: '', city: '', minQuality: '' });
         const poolSort = ref({ field: null, desc: false });
         const isFetchingPool = ref(false);
-        const lastFetchInfo = ref(null); // { source, timestamp, stale }
+        const lastFetchInfo = ref(null); // { source, timestamp }
         const nowTick = ref(Date.now());
 
         const blacklist = ref([]);
@@ -200,7 +202,7 @@ createApp({
             if (!lastFetchInfo.value || !lastFetchInfo.value.timestamp) return null;
             const mins = Math.max(0, Math.round((nowTick.value - lastFetchInfo.value.timestamp) / 60000));
             const tiempoTxt = mins < 1 ? 'recién actualizado' : mins < 60 ? `hace ${mins} min` : `hace ${Math.round(mins / 60)} h`;
-            const stale = Boolean(lastFetchInfo.value.stale) || mins > MAX_SNAPSHOT_MINUTES;
+            const stale = mins > FRESH_BADGE_MINUTES;
             return {
                 stale,
                 text: `${lastFetchInfo.value.source} · ${tiempoTxt}`
@@ -212,7 +214,6 @@ createApp({
             if (!bulkLoadText.value.trim()) return;
             const lineas = bulkLoadText.value.trim().split('\n');
 
-            // Mapa de referencia de ciudades conocidas (pool + verificados + cuentas existentes)
             const cityLookup = new Map();
             pool.value.forEach(n => { if (n.id && n.city) cityLookup.set(n.id, n.city); });
             verificados.value.forEach(n => { if (n.id && n.city) cityLookup.set(n.id, n.city); });
@@ -251,7 +252,6 @@ createApp({
                 ? nuevasCuentas
                 : [...accounts.value, ...nuevasCuentas];
 
-            // Chequeo de tope por ciudad sobre el conjunto resultante
             const conteo = {};
             resultadoFinal.forEach(c => {
                 if (c.nodeId && c.city) conteo[c.city] = (conteo[c.city] || 0) + 1;
@@ -527,7 +527,7 @@ createApp({
             return result;
         });
 
-        // --- MOTOR DE EXTRACCIÓN Y LIMPIEZA DEL POOL (SOLO WIREGUARD + SIN NODOS VIEJOS) ---
+        // --- MOTOR DE EXTRACCIÓN EN VIVO (CLOUDFLARE WORKER · SOLO WIREGUARD · SIN NODOS VIEJOS) ---
         const purgeNonAllowedIsps = () => {
             pool.value = pool.value.filter(n =>
                 isIspPermitida(n.asn_isp) &&
@@ -535,19 +535,14 @@ createApp({
             );
         };
 
-        const processNodeData = (data, { replacePool = true } = {}) => {
+        const processNodeData = (data) => {
             const currentPoolMap = new Map();
-
-            // Solo conserva nodos previos si expresamente se pide combinar
-            if (!replacePool) {
-                pool.value.forEach(n => currentPoolMap.set(n.id, n));
-            }
-
             const vistosSet = new Set();
+
             data.forEach(nodo => {
                 if (!nodo || !nodo.provider_id) return;
 
-                // Solo nodos WireGuard compatibles con Mysterium Dark (descarta scraping, data_transfer, etc.)
+                // Solo nodos WireGuard compatibles con Mysterium Dark
                 if (nodo.service_type && String(nodo.service_type).toLowerCase() !== 'wireguard') return;
 
                 const idCorto = normalizeNodeId(nodo.provider_id);
@@ -567,9 +562,8 @@ createApp({
                 });
             });
 
-            if (replacePool) {
-                nodosVistosApi.value = Array.from(vistosSet);
-            }
+            // Actualiza lista de nodos vivos para clasificar Cuarentena (Activos vs Archivados)
+            nodosVistosApi.value = Array.from(vistosSet);
 
             const blockedIds = new Set(blacklist.value.map(normalizeNodeId));
             const usedIds = new Set(accounts.value.map(a => normalizeNodeId(a.nodeId)).filter(Boolean));
@@ -577,120 +571,52 @@ createApp({
 
             const rawPool = [];
             currentPoolMap.forEach(n => {
-                if (!isIspPermitida(n.asn_isp)) return;
-                if ((n.region || '').toLowerCase() !== 'england') return;
                 if (!blockedIds.has(n.id) && !usedIds.has(n.id) && !verifiedIds.has(n.id)) {
                     rawPool.push(n);
                 }
             });
 
+            // Reemplaza por completo la pool: cero nodos viejos ni desconectados
             pool.value = rawPool;
             nowTick.value = Date.now();
             return rawPool.length;
         };
 
-        const fetchMysteriumAPI = async (forceLive = false) => {
+        const fetchMysteriumAPI = async () => {
             if (isFetchingPool.value) return;
             isFetchingPool.value = true;
-            showStatus(forceLive ? 'Consultando Mysterium en vivo...' : 'Conectando a Mysterium...', 0);
+            showStatus('Consultando Mysterium en vivo...', 0);
 
-            const targetUrl = 'https://discovery.mysterium.network/api/v3/proposals?location_country=GB&ip_type=residential&service_type=wireguard';
-            const failLog = [];
-            let staleSnapshot = null;
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 15000);
 
-            // PASO 1: Snapshot local de GitHub Actions (solo si es fresco <= MAX_SNAPSHOT_MINUTES y no se forzó En Vivo)
-            if (!forceLive) {
-                try {
-                    const localRes = await fetch(`data/nodes-gb.json?t=${Date.now()}`, { cache: 'no-store' });
-                    if (localRes.ok) {
-                        const localParsed = JSON.parse(await localRes.text());
-                        const nodos = Array.isArray(localParsed) ? localParsed : localParsed.nodes;
-                        const fetchedAt = localParsed.fetched_at ? new Date(localParsed.fetched_at) : null;
-                        const fetchedMs = fetchedAt && !isNaN(fetchedAt.getTime()) ? fetchedAt.getTime() : null;
-                        const minutosAtras = fetchedMs ? Math.max(0, Math.round((Date.now() - fetchedMs) / 60000)) : null;
-
-                        if (Array.isArray(nodos) && nodos.length > 0 && nodos[0].provider_id) {
-                            if (minutosAtras !== null && minutosAtras <= MAX_SNAPSHOT_MINUTES) {
-                                const count = processNodeData(nodos, { replacePool: true });
-                                lastFetchInfo.value = { source: 'Snapshot WireGuard', timestamp: fetchedMs, stale: false };
-                                showStatus(`Nodos WireGuard frescos: ${count} disponibles (hace ${minutosAtras} min).`, 4000);
-                                isFetchingPool.value = false;
-                                return;
-                            }
-                            staleSnapshot = { nodos, fetchedMs, minutosAtras };
-                            failLog.push(`Snapshot local viejo (hace ${minutosAtras ?? '?'} min > ${MAX_SNAPSHOT_MINUTES} min)`);
-                        } else {
-                            failLog.push('Snapshot local vacío');
-                        }
-                    } else {
-                        failLog.push(`Snapshot local HTTP ${localRes.status}`);
-                    }
-                } catch (e) {
-                    failLog.push(`Snapshot local: ${e.message}`);
-                }
-            }
-
-            // PASO 2: Proxies en vivo en paralelo
-            showStatus('Consultando nodos WireGuard en vivo (proxies)...', 0);
-            const attempts = [
-                { name: 'AllOrigins', url: `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}` },
-                { name: 'CodeTabs', url: `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetUrl)}` },
-                { name: 'Corsfix', url: `https://proxy.corsfix.com/?${targetUrl}` },
-                { name: 'CorsX2U', url: `https://cors.x2u.in/${targetUrl}` },
-                { name: 'ThingProxy', url: `https://thingproxy.freeboard.io/fetch/${targetUrl}` },
-                { name: 'CorsProxy.io', url: `https://corsproxy.io/?url=${encodeURIComponent(targetUrl)}` }
-            ];
-
-            const tryAttempt = async (attempt) => {
-                const controller = new AbortController();
-                const timeout = setTimeout(() => controller.abort(), 10000);
-                try {
-                    const res = await fetch(attempt.url, {
-                        headers: { 'Accept': 'application/json' },
-                        cache: 'no-store',
-                        signal: controller.signal
-                    });
-                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                    const text = await res.text();
-                    const parsed = JSON.parse(text);
-                    if (Array.isArray(parsed) && parsed.length > 0 && parsed[0].provider_id) {
-                        return { name: attempt.name, nodes: parsed };
-                    }
-                    throw new Error('Sin nodos válidos');
-                } catch (e) {
-                    failLog.push(`${attempt.name}: ${e.name === 'AbortError' ? 'Timeout' : e.message}`);
-                    throw e;
-                } finally {
-                    clearTimeout(timeout);
-                }
-            };
-
-            let liveResult = null;
             try {
-                liveResult = await Promise.any(attempts.map(tryAttempt));
-            } catch (_) {
-                liveResult = null;
-            }
+                const res = await fetch(`${CLOUDFLARE_WORKER_URL}?t=${Date.now()}`, {
+                    headers: { 'Accept': 'application/json' },
+                    cache: 'no-store',
+                    signal: controller.signal
+                });
 
-            if (liveResult && Array.isArray(liveResult.nodes)) {
-                const count = processNodeData(liveResult.nodes, { replacePool: true });
-                lastFetchInfo.value = { source: `En Vivo WG (${liveResult.name})`, timestamp: Date.now(), stale: false };
-                showStatus(`¡Radar en vivo! ${count} nodos WireGuard frescos vía ${liveResult.name}.`, 4000);
-            } else if (staleSnapshot) {
-                const count = processNodeData(staleSnapshot.nodos, { replacePool: true });
-                lastFetchInfo.value = {
-                    source: 'Snapshot atrasado',
-                    timestamp: staleSnapshot.fetchedMs || Date.now(),
-                    stale: true
-                };
-                showStatus(`⚠️ Proxies caídos. Se cargó snapshot de hace ${staleSnapshot.minutosAtras ?? '?'} min (${count} nodos).`, 6000);
-            } else {
-                console.warn('Fallos detallados:', failLog);
-                alert(`🚫 ERROR: No se pudo conectar ni al snapshot ni a los proxies en vivo.\n\nDetalle:\n${failLog.join('\n')}\n\nUsa el botón verde 'Subir JSON Manual' mientras tanto.`);
-                showStatus('Error de conexión.', 4000);
-            }
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const parsed = await res.json();
+                const nodos = Array.isArray(parsed) ? parsed : parsed.nodes;
 
-            isFetchingPool.value = false;
+                if (!Array.isArray(nodos) || nodos.length === 0 || !nodos[0].provider_id) {
+                    throw new Error('La API no devolvió nodos válidos en este momento');
+                }
+
+                const count = processNodeData(nodos);
+                lastFetchInfo.value = { source: 'En Vivo · WireGuard', timestamp: Date.now() };
+                showStatus(`¡En vivo! ${count} nodos WireGuard disponibles ahora mismo.`, 4000);
+            } catch (e) {
+                const motivo = e.name === 'AbortError' ? 'Tiempo de espera agotado (15s)' : e.message;
+                console.warn('Error consultando Worker de Cloudflare:', e);
+                alert(`🚫 No se pudieron traer los nodos en vivo.\n\nDetalle: ${motivo}\n\nVerifica tu internet o intenta de nuevo en unos segundos (también puedes usar 'Subir JSON Manual').`);
+                showStatus('Error al conectar en vivo.', 4000);
+            } finally {
+                clearTimeout(timeout);
+                isFetchingPool.value = false;
+            }
         };
 
         const importPoolJSON = (event) => {
@@ -706,8 +632,8 @@ createApp({
                     else if (parsed.contents) nodes = JSON.parse(parsed.contents);
 
                     if (!Array.isArray(nodes)) throw new Error('Formato inválido');
-                    const count = processNodeData(nodes, { replacePool: true });
-                    lastFetchInfo.value = { source: 'JSON Manual (WG)', timestamp: Date.now(), stale: false };
+                    const count = processNodeData(nodes);
+                    lastFetchInfo.value = { source: 'JSON Manual (WG)', timestamp: Date.now() };
                     showStatus(`JSON Manual cargado: ${count} nodos WireGuard disponibles.`, 4000);
                 } catch (_) {
                     alert('🚫 Error al leer el archivo JSON.');
@@ -1079,7 +1005,6 @@ createApp({
             purgeNonAllowedIsps();
             reinitIcons();
             updateCharts();
-            // Refresca el contador de minutos ("hace X min") cada 30 segundos
             setInterval(() => { nowTick.value = Date.now(); }, 30000);
         });
 

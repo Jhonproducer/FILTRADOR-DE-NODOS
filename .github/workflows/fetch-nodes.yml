@@ -2,31 +2,51 @@ name: Actualizar nodos Mysterium GB
 
 on:
   schedule:
-    - cron: '*/5 * * * *'   # cada 5 minutos (mínimo permitido por GitHub, no acepta menos)
-  workflow_dispatch: {}       # botón "Run workflow" manual en la pestaña Actions
+    - cron: '*/15 * * * *'   # Cada 15 min: evita agotar cuota en repos privados y colas de GitHub Pages
+  workflow_dispatch: {}       # Botón "Run workflow" manual en la pestaña Actions
 
 permissions:
   contents: write
+
+concurrency:
+  group: fetch-nodes-gb
+  cancel-in-progress: true
 
 jobs:
   fetch:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
 
-      - name: Descargar proposals GB residential
+      - name: Descargar proposals GB residential (validado)
         run: |
+          set -euo pipefail
           mkdir -p data
-          curl -sSL "https://discovery.mysterium.network/api/v3/proposals?location_country=GB&ip_type=residential" \
+          curl -fsSL --retry 3 --retry-delay 5 --max-time 30 \
+            "https://discovery.mysterium.network/api/v3/proposals?location_country=GB&ip_type=residential" \
             -H "accept: application/json" \
             -o /tmp/raw.json
-          jq -n --slurpfile nodes /tmp/raw.json --arg fetched_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+
+          # Verifica que la respuesta sea un JSON válido tipo arreglo y con al menos 1 nodo
+          jq -e 'type == "array" and length > 0' /tmp/raw.json > /dev/null
+
+          COUNT=$(jq 'length' /tmp/raw.json)
+          NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          echo "Nodos descargados correctamente: $COUNT ($NOW)"
+
+          jq -n --slurpfile nodes /tmp/raw.json --arg fetched_at "$NOW" \
             '{fetched_at: $fetched_at, nodes: $nodes[0]}' > data/nodes-gb.json
 
-      - name: Commit si cambió
+      - name: Guardar cambios en el repositorio
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add data/nodes-gb.json
-          git diff --cached --quiet || git commit -m "Auto: actualizar nodos GB"
-          git push
+          if ! git diff --cached --quiet; then
+            git commit -m "Auto: actualizar nodos GB"
+            git pull --rebase origin "${GITHUB_REF_NAME:-main}" || true
+            git push
+          else
+            echo "Sin cambios nuevos en los nodos."
+          fi

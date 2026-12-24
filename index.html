@@ -37,7 +37,7 @@
                         </svg>
                     </div>
                     <h1 class="text-2xl font-black tracking-widest text-white">ALIENS<span class="text-indigo-500">.sys</span></h1>
-                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-2 font-bold">Protocolo de Red v3.1 · Live</p>
+                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-2 font-bold">Protocolo de Red v3.2 · RIPE</p>
                 </div>
 
                 <nav class="flex-1 px-4 py-6 space-y-3">
@@ -86,12 +86,10 @@
                         </div>
                     </transition>
 
-                    <!-- RESPALDO COMPLETO: cuentas + blacklist + pool + verificados + encuestas -->
                     <button @click="downloadBackup" class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-emerald-600 text-slate-300 hover:text-white border border-slate-700 transition-colors shadow-sm" title="Descargar respaldo completo (todo el sistema)">
                         <i data-lucide="download" class="w-4 h-4"></i>
                     </button>
 
-                    <!-- RESTAURAR RESPALDO -->
                     <label class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-amber-600 text-slate-300 hover:text-white border border-slate-700 transition-colors shadow-sm cursor-pointer" title="Restaurar desde un archivo de respaldo">
                         <i data-lucide="upload" class="w-4 h-4"></i>
                         <input type="file" @change="restoreBackup" accept=".json" class="hidden">
@@ -169,7 +167,7 @@
                             <button @click="showBulkLoadModal = true" class="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-lg flex items-center gap-2 shadow-indigo-500/20">
                                 <i data-lucide="clipboard-paste" class="w-4 h-4"></i> Carga Masiva (Bulk)
                             </button>
-                            <button @click="downloadBackup" class="bg-slate-700 hover:bg-slate-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-md flex items-center gap-2" title="Descarga todo el sistema (cuentas + cuarentena + pool + verificados + encuestas)">
+                            <button @click="downloadBackup" class="bg-slate-700 hover:bg-slate-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-md flex items-center gap-2" title="Descarga todo el sistema">
                                 <i data-lucide="download" class="w-4 h-4"></i> Descargar Respaldo
                             </button>
                             <label class="bg-slate-700 hover:bg-slate-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer" title="Restaura desde un archivo de respaldo">
@@ -257,13 +255,13 @@
                     </div>
                 </div>
 
-                <!-- ==================== VISTA: POOL (RADAR EN VIVO) ==================== -->
+                <!-- ==================== VISTA: POOL (RADAR EN VIVO · RIPE VERIFICADO) ==================== -->
                 <div v-show="currentTab === 'pool'" class="bg-slate-800 rounded-2xl shadow-xl border border-slate-700 flex flex-col">
                     <div class="p-6 bg-slate-900/50 border-b border-slate-700 flex flex-col gap-4">
                         <div class="flex flex-wrap justify-between items-center gap-4">
 
                             <div class="flex flex-wrap gap-3">
-                                <button @click="fetchMysteriumAPI" :disabled="isFetchingPool" :class="isFetchingPool ? 'opacity-50 cursor-not-allowed' : 'hover:bg-indigo-500'" class="bg-indigo-600 text-white px-6 py-3 rounded-xl text-sm font-black transition-all shadow-[0_0_15px_rgba(79,70,229,0.45)] flex items-center gap-2.5" title="Trae en tiempo real TODOS los nodos WireGuard activos de Inglaterra ahora mismo">
+                                <button @click="fetchMysteriumAPI" :disabled="isFetchingPool" :class="isFetchingPool ? 'opacity-50 cursor-not-allowed' : 'hover:bg-indigo-500'" class="bg-indigo-600 text-white px-6 py-3 rounded-xl text-sm font-black transition-all shadow-[0_0_15px_rgba(79,70,229,0.45)] flex items-center gap-2.5" title="Trae en vivo solo ISPs residenciales y móviles verificadas en RIPE NCC / Ofcom">
                                     <i data-lucide="zap" class="w-5 h-5"></i> {{ isFetchingPool ? 'Extrayendo en vivo...' : 'Extraer en Vivo' }}
                                 </button>
 
@@ -273,11 +271,18 @@
                                 </label>
                             </div>
 
-                            <div class="flex flex-wrap items-center gap-3">
+                            <div class="flex flex-wrap items-center gap-2.5">
                                 <span v-if="lastFetchBadge" :class="lastFetchBadge.stale ? 'bg-amber-900/30 text-amber-300 border-amber-700/50' : 'bg-emerald-900/30 text-emerald-300 border-emerald-700/50'" class="text-xs font-bold px-3.5 py-2 rounded-xl border flex items-center gap-2">
                                     <span class="w-2 h-2 rounded-full" :class="lastFetchBadge.stale ? 'bg-amber-400' : 'bg-emerald-400'"></span>
                                     {{ lastFetchBadge.text }}
                                 </span>
+
+                                <button v-if="ispAudit && (ispAudit.acceptedIsps > 0 || ispAudit.excludedIsps > 0)" @click="openAuditModal" class="text-xs font-bold bg-slate-900 hover:bg-slate-800 px-3.5 py-2 rounded-xl border border-slate-700 hover:border-indigo-500 transition-colors flex items-center gap-2" title="Haz clic para ver el listado exacto de ISPs aceptadas y excluidas">
+                                    <span class="text-emerald-400">✓ {{ ispAudit.acceptedIsps }} ISPs ({{ ispAudit.acceptedNodes }})</span>
+                                    <span class="text-slate-600">|</span>
+                                    <span class="text-rose-400">✕ {{ ispAudit.excludedIsps }} excluidas ({{ ispAudit.excludedNodes }})</span>
+                                </button>
+
                                 <span class="text-xs font-bold text-slate-400 bg-slate-900 px-4 py-2 rounded-xl border border-slate-700 uppercase tracking-wider">Nodos Seguros: <strong class="text-white">{{ filteredPool.length }}</strong></span>
                             </div>
                         </div>
@@ -288,15 +293,17 @@
                                 <input type="text" v-model="poolFilters.nodeId" placeholder="ID de Nodo..." class="w-full bg-transparent py-2 text-sm outline-none font-bold text-white">
                             </div>
 
-                            <!-- LISTA DESPLEGABLE DE ISPs EXACTAS (ASN + OPERADORA) -->
-                            <div class="md:col-span-2 flex items-center bg-slate-900 rounded-lg px-3 border border-indigo-700/60 focus-within:border-indigo-400 transition-colors" title="Filtra por ISP exacta con su ASN (BT, Plusnet, EE, Sky, Virgin, etc. por separado)">
-                                <i data-lucide="building-2" class="w-4 h-4 text-indigo-400 mr-2 shrink-0"></i>
+                            <!-- LISTA DESPLEGABLE DE ISPs VERIFICADAS (ASN + OPERADORA EXACTA) -->
+                            <div class="md:col-span-2 flex items-center bg-slate-900 rounded-lg px-3 border border-indigo-700/60 focus-within:border-indigo-400 transition-colors" title="Solo ISPs residenciales y móviles comprobadas en RIPE NCC / Ofcom (separadas por ASN + nombre exacto)">
+                                <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400 mr-2 shrink-0"></i>
                                 <select v-model="poolFilters.isp" class="w-full bg-slate-900 py-2 text-sm outline-none font-bold text-white cursor-pointer truncate">
-                                    <option value="" class="bg-slate-900 text-white">Todas las ISPs ({{ totalPoolCount }})</option>
+                                    <option value="" class="bg-slate-900 text-white">Todas las verificadas ({{ totalPoolCount }})</option>
                                     <option value="__TOP5__" class="bg-slate-900 text-indigo-300 font-bold">★ Solo mis 5 ISPs fijas ({{ top5PoolCount }})</option>
-                                    <optgroup label="ISPs exactas (ASN + Operadora)" class="bg-slate-950 text-slate-400 font-bold">
+                                    <option value="__FIXED__" class="bg-slate-900 text-emerald-300 font-bold">🏠 Solo Hogar + Fibra ({{ fixedPoolCount }})</option>
+                                    <option value="__MOBILE__" class="bg-slate-900 text-sky-300 font-bold">📱 Solo Redes Móviles ({{ mobilePoolCount }})</option>
+                                    <optgroup label="ISPs verificadas (ASN + Operadora exacta)" class="bg-slate-950 text-slate-400 font-bold">
                                         <option v-for="opt in availableIspOptions" :key="opt.value" :value="opt.value" class="bg-slate-900 text-white">
-                                            {{ opt.label }} ({{ opt.count }})
+                                            [{{ opt.type }}] {{ opt.label }} ({{ opt.count }})
                                         </option>
                                     </optgroup>
                                 </select>
@@ -311,7 +318,7 @@
                                 <input type="text" inputmode="decimal" v-model="poolFilters.minQuality" placeholder="Min Calidad (ej. 2.5)" class="w-full bg-transparent py-2 text-sm outline-none font-black text-indigo-400">
                             </div>
                             <div class="flex items-center bg-slate-900 rounded-lg px-3 border border-amber-700/50 focus-within:border-amber-500 transition-colors" title="Máximo de cuentas activas permitidas en una misma ciudad">
-                                <i data-lucide="shield-check" class="w-4 h-4 text-amber-500 mr-2 shrink-0"></i>
+                                <i data-lucide="users" class="w-4 h-4 text-amber-500 mr-2 shrink-0"></i>
                                 <span class="text-xs text-slate-400 font-bold whitespace-nowrap">Tope/ciudad:</span>
                                 <input type="number" min="1" v-model.number="maxPorCiudad" class="w-full bg-transparent py-2 pl-2 text-sm outline-none font-black text-amber-400">
                             </div>
@@ -323,7 +330,7 @@
                             <thead class="sticky top-0 z-10 bg-slate-900 shadow-md border-b border-slate-700">
                                 <tr class="text-slate-400 text-[11px] uppercase tracking-widest">
                                     <th class="p-5 font-bold text-center w-[25%] cursor-pointer hover:text-indigo-400" @click="togglePoolSort('id')">ID de Nodo <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-5 font-bold text-center w-[40%]">Ciudad / ISP</th>
+                                    <th class="p-5 font-bold text-center w-[40%]">Ciudad / ISP Verificada</th>
                                     <th class="p-5 font-bold text-center w-[15%] cursor-pointer hover:text-indigo-400" @click="togglePoolSort('q_score')">Score <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
                                     <th class="p-5 font-bold text-center w-[20%]">Acciones rápidas</th>
                                 </tr>
@@ -336,7 +343,10 @@
                                         <span v-if="cuentasEnCiudad(node.city) > 0" :class="cuentasEnCiudad(node.city) >= maxPorCiudad ? 'bg-rose-900/40 text-rose-400 border-rose-700/50' : 'bg-amber-900/30 text-amber-400 border-amber-700/50'" class="ml-2 inline-block px-2 py-0.5 rounded-full text-[10px] font-black border align-middle" :title="'Ya hay ' + cuentasEnCiudad(node.city) + ' cuenta(s) en ' + node.city">
                                             {{ cuentasEnCiudad(node.city) }}/{{ maxPorCiudad }}
                                         </span>
-                                        <span class="text-[10px] text-slate-500 block uppercase font-black mt-1">{{ node.asn_isp }}</span>
+                                        <span class="text-[10px] text-slate-500 block uppercase font-black mt-1">
+                                            <span :class="node.ispType === 'Móvil' ? 'text-sky-400' : node.ispType === 'Fibra' ? 'text-emerald-400' : 'text-indigo-400'">[{{ node.ispType || 'Hogar' }}]</span>
+                                            {{ node.asn_isp }}
+                                        </span>
                                     </td>
                                     <td class="p-4 align-middle text-center"><span class="inline-flex items-center justify-center px-5 py-2 rounded-full text-xs font-black border bg-emerald-900/30 text-emerald-400 border-emerald-700/50">{{ node.q_score }}</span></td>
                                     <td class="p-4 align-middle text-center">
@@ -357,7 +367,7 @@
                                     </td>
                                 </tr>
                                 <tr v-if="filteredPool.length === 0">
-                                    <td colspan="4" class="p-16 text-center text-slate-500 font-bold text-lg border-dashed border-2 border-slate-700 m-4 rounded-xl">Pulsa "Extraer en Vivo" o cambia la ISP en la lista desplegable para ver los nodos disponibles.</td>
+                                    <td colspan="4" class="p-16 text-center text-slate-500 font-bold text-lg border-dashed border-2 border-slate-700 m-4 rounded-xl">Pulsa "Extraer en Vivo" o cambia la ISP en la lista desplegable para ver los nodos verificados.</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -467,6 +477,56 @@
         </main>
 
         <!-- MODALES -->
+        <!-- MODAL AUDITORÍA DE ISPs (ACEPTADAS VS EXCLUIDAS) -->
+        <transition name="fade">
+            <div v-if="showAuditModal && ispAudit" class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-6">
+                <div class="bg-slate-800 rounded-3xl shadow-2xl w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden border border-slate-700">
+                    <div class="p-6 border-b border-slate-700 flex justify-between items-center bg-slate-900">
+                        <div>
+                            <h3 class="text-xl font-black text-white">Auditoría RIPE / Ofcom — Última Extracción (Inglaterra)</h3>
+                            <p class="text-xs text-slate-400 mt-1">
+                                <span class="text-emerald-400 font-bold">Aceptadas: {{ ispAudit.acceptedIsps }} ISPs ({{ ispAudit.acceptedNodes }} nodos)</span>
+                                ·
+                                <span class="text-rose-400 font-bold">Excluidas: {{ ispAudit.excludedIsps }} ISPs ({{ ispAudit.excludedNodes }} nodos)</span>
+                            </p>
+                        </div>
+                        <button @click="showAuditModal = false" class="w-10 h-10 bg-slate-800 hover:bg-rose-500 hover:text-white text-slate-400 rounded-xl transition-colors flex items-center justify-center">
+                            <i data-lucide="x" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                    <div class="flex-1 overflow-auto p-6 bg-slate-900/50 grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="bg-slate-900 rounded-2xl border border-emerald-700/40 p-4 flex flex-col">
+                            <h4 class="text-xs font-black uppercase tracking-wider text-emerald-400 mb-3 border-b border-slate-800 pb-2">
+                                ✓ Aceptadas — Residenciales / Móviles ({{ ispAudit.acceptedList.length }})
+                            </h4>
+                            <div class="space-y-2 overflow-auto max-h-[55vh] pr-1">
+                                <div v-for="item in ispAudit.acceptedList" :key="item.label" class="flex justify-between items-center bg-slate-800/80 px-3 py-2 rounded-lg text-xs">
+                                    <span class="font-mono text-slate-200 truncate pr-2" :title="item.label">
+                                        <strong class="text-emerald-400">[{{ item.type }}]</strong> {{ item.label }}
+                                    </span>
+                                    <span class="bg-emerald-900/50 text-emerald-300 border border-emerald-700/50 px-2 py-0.5 rounded-full font-black shrink-0">{{ item.count }}</span>
+                                </div>
+                                <p v-if="ispAudit.acceptedList.length === 0" class="text-xs text-slate-500 text-center py-6">Sin datos aún.</p>
+                            </div>
+                        </div>
+
+                        <div class="bg-slate-900 rounded-2xl border border-rose-700/40 p-4 flex flex-col">
+                            <h4 class="text-xs font-black uppercase tracking-wider text-rose-400 mb-3 border-b border-slate-800 pb-2">
+                                ✕ Excluidas — Hosting / Proxy / No verificadas ({{ ispAudit.excludedList.length }})
+                            </h4>
+                            <div class="space-y-2 overflow-auto max-h-[55vh] pr-1">
+                                <div v-for="item in ispAudit.excludedList" :key="item.label" class="flex justify-between items-center bg-slate-800/80 px-3 py-2 rounded-lg text-xs">
+                                    <span class="font-mono text-slate-300 truncate pr-2" :title="item.label">{{ item.label }}</span>
+                                    <span class="bg-rose-900/50 text-rose-300 border border-rose-700/50 px-2 py-0.5 rounded-full font-black shrink-0">{{ item.count }}</span>
+                                </div>
+                                <p v-if="ispAudit.excludedList.length === 0" class="text-xs text-slate-500 text-center py-6">Ninguna ISP excluida en la última extracción.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </transition>
+
         <transition name="fade">
             <div v-if="showBulkLoadModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-6">
                 <div class="bg-slate-800 rounded-3xl shadow-2xl w-full max-w-3xl overflow-hidden border border-slate-700 p-8">

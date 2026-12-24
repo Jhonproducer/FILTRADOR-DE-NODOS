@@ -13,14 +13,89 @@ const STORAGE_KEYS = {
     nodosVistosApi: 'vpn_nexus_vistos',
     verificados: 'vpn_nexus_verificados',
     encuestas: 'vpn_nexus_encuestas',
-    lastFetch: 'vpn_nexus_last_fetch'
+    lastFetch: 'vpn_nexus_last_fetch',
+    ispAudit: 'vpn_nexus_isp_audit'
 };
 
 // Minutos tras los cuales la etiqueta pasa a ámbar para recordarte refrescar en vivo
 const FRESH_BADGE_MINUTES = 15;
 
-// Preset opcional en la lista desplegable: las 5 ISPs fijas principales (sin mezclar EE ni Plusnet)
-const ISP_PERMITIDAS = [
+// ============================================================================
+// REGISTRO OFICIAL VERIFICADO (RIPE NCC / OFCOM / BGP.TOOLS — REINO UNIDO)
+// Solo ASNs comprobados como proveedores residenciales de hogar, fibra altnet
+// o redes móviles oficiales (Eyeball / Home ISP).
+// Excluye automáticamente datacenters, hosting, VPS y granjas proxy (ej. AS402072 Ozonti).
+// ============================================================================
+const VERIFIED_UK_ASNS = {
+    // --- Grandes ISPs Residenciales del Reino Unido (Hogar) ---
+    '2856':   { name: 'BT / EE UK', type: 'Hogar' },
+    '6871':   { name: 'Plusnet / BT', type: 'Hogar' },
+    '5607':   { name: 'Sky UK', type: 'Hogar' },
+    '5089':   { name: 'Virgin Media', type: 'Hogar' },
+    '13285':  { name: 'TalkTalk', type: 'Hogar' },
+    '8586':   { name: 'TalkTalk', type: 'Hogar' },
+    '5378':   { name: 'Vodafone Broadband', type: 'Hogar' },
+    '13037':  { name: 'Zen Internet', type: 'Hogar' },
+    '12390':  { name: 'KCOM Group', type: 'Hogar' },
+    '20712':  { name: 'Andrews & Arnold', type: 'Hogar' },
+
+    // --- Redes Móviles Oficiales del Reino Unido (MNOs + sus MVNOs) ---
+    '12576':  { name: 'EE Limited Mobile', type: 'Móvil' },
+    '35228':  { name: 'O2 / Telefonica UK', type: 'Móvil' },
+    '206067': { name: 'Three / Hutchison 3G UK', type: 'Móvil' },
+    '25135':  { name: 'Vodafone Mobile UK', type: 'Móvil' },
+
+    // --- Altnets de Fibra Residencial Comprobadas en RIPE NCC (Eyeball / Home ISP) ---
+    '56478':  { name: 'Hyperoptic', type: 'Fibra' },
+    '201838': { name: 'Community Fibre', type: 'Fibra' },
+    '56329':  { name: 'Gigaclear', type: 'Fibra' },
+    '212655': { name: 'YouFibre', type: 'Fibra' },
+    '208632': { name: 'Netomnia / YouFibre', type: 'Fibra' },
+    '60377':  { name: 'toob', type: 'Fibra' },
+    '48101':  { name: 'Trooli', type: 'Fibra' },
+    '51809':  { name: 'BRSK', type: 'Fibra' },
+    '213671': { name: '4th Utility / Vision Fibre', type: 'Fibra' },
+    '43915':  { name: 'TrueSpeed', type: 'Fibra' },
+    '8468':   { name: 'CityFibre', type: 'Fibra' },
+    '60426':  { name: 'WightFibre', type: 'Fibra' },
+    '206347': { name: 'Wessex Internet', type: 'Fibra' },
+    '57099':  { name: 'Quickline', type: 'Fibra' },
+    '58273':  { name: 'B4RN', type: 'Fibra' },
+    '202282': { name: 'Fibrus', type: 'Fibra' },
+    '199468': { name: 'Grain Connect', type: 'Fibra' },
+    '42611':  { name: 'Full Fibre / Zzoomm', type: 'Fibra' },
+    '208189': { name: 'AllPoints Fibre / Swish', type: 'Fibra' },
+    '198440': { name: 'AllPoints Fibre / Giganet', type: 'Fibra' },
+    '5482':   { name: 'AllPoints Fibre', type: 'Fibra' },
+    '205975': { name: 'Connect Fibre', type: 'Fibra' },
+    '202596': { name: 'G.Network', type: 'Fibra' },
+    '203568': { name: 'Airband', type: 'Fibra' },
+    '204731': { name: 'FibreNest', type: 'Fibra' },
+    '51263':  { name: 'County Broadband', type: 'Fibra' },
+    '42689':  { name: 'Glide Residential', type: 'Fibra' },
+    '41230':  { name: 'ASK4 Residential', type: 'Fibra' }
+};
+
+// Detecta el ASN limpio (ej. "2856" desde 2856 o "2856 British Telecommunications...")
+const extractAsn = (asnOrCombined) => {
+    const m = String(asnOrCombined || '').trim().match(/^(?:AS)?(\d+)/i);
+    return m ? m[1] : '';
+};
+
+// Clasifica un nodo según el registro RIPE/Ofcom (y marca EE en AS2856 como Móvil/Hogar EE)
+const getVerifiedIspMeta = (asnInput, ispName) => {
+    const asn = extractAsn(asnInput);
+    const meta = VERIFIED_UK_ASNS[asn];
+    if (!meta) return null;
+    // EE Limited suele rutear bajo AS2856 (BT); lo etiquetamos como Móvil si la operadora es EE
+    if (asn === '2856' && /\bee\s+limited\b/i.test(ispName || '')) {
+        return { name: 'EE Limited', type: 'Móvil' };
+    }
+    return meta;
+};
+
+// Preset rápido: tus 5 ISPs fijas principales (sin EE ni Plusnet)
+const ISP_TOP5 = [
     /british telecommunications/i,
     /sky uk/i,
     /virgin media/i,
@@ -28,7 +103,7 @@ const ISP_PERMITIDAS = [
     /vodafone/i
 ];
 
-const isIspPermitida = (isp) => ISP_PERMITIDAS.some(rx => rx.test(isp || ''));
+const isTop5Isp = (isp) => ISP_TOP5.some(rx => rx.test(isp || ''));
 const normalizeNodeId = (id) => (id || '').toString().trim().toLowerCase().substring(0, 14);
 const normalizarCodigo = (c) => (c || '').toString().trim().toUpperCase().replace(/\s+/g, '');
 
@@ -81,10 +156,16 @@ const normalizeAccount = (a) => ({
 
 const normalizePoolItem = (n) => {
     const asnIsp = (n && n.asn_isp ? String(n.asn_isp) : '').trim() || 'Desconocida';
+    const asn = extractAsn((n && n.asn) || asnIsp);
+    const isp = (n && n.isp) || asnIsp.replace(/^\d+\s*/, '').trim() || 'Desconocida';
+    const meta = getVerifiedIspMeta(asn, isp);
     return {
         ...n,
         id: normalizeNodeId(n && n.id),
-        asn_isp: asnIsp
+        asn,
+        isp,
+        asn_isp: asnIsp,
+        ispType: (n && n.ispType) || (meta ? meta.type : 'Hogar')
     };
 };
 
@@ -103,8 +184,11 @@ createApp({
         const poolFilters = ref({ nodeId: '', isp: '', city: '', minQuality: '' });
         const poolSort = ref({ field: null, desc: false });
         const isFetchingPool = ref(false);
-        const lastFetchInfo = ref(null); // { source, timestamp }
+        const lastFetchInfo = ref(null);
         const nowTick = ref(Date.now());
+
+        const ispAudit = ref(null);
+        const showAuditModal = ref(false);
 
         const blacklist = ref([]);
         const verificados = ref([]);
@@ -165,6 +249,11 @@ createApp({
             setTimeout(() => { updateCharts(); }, 350);
         };
 
+        const openAuditModal = () => {
+            showAuditModal.value = true;
+            reinitIcons();
+        };
+
         const loadData = () => {
             const savedAcc = safeParseJSON(STORAGE_KEYS.accounts, []);
             const savedBlk = safeParseJSON(STORAGE_KEYS.blacklist, []);
@@ -174,6 +263,7 @@ createApp({
             const savedVerificados = safeParseJSON(STORAGE_KEYS.verificados, []);
             const savedEncuestas = safeParseJSON(STORAGE_KEYS.encuestas, []);
             const savedLastFetch = safeParseJSON(STORAGE_KEYS.lastFetch, null);
+            const savedAudit = safeParseJSON(STORAGE_KEYS.ispAudit, null);
 
             accounts.value = Array.isArray(savedAcc) ? savedAcc.map(normalizeAccount) : [];
             blacklist.value = Array.isArray(savedBlk)
@@ -189,9 +279,10 @@ createApp({
                 : [];
             encuestasBloqueadas.value = dedupeEncuestas(savedEncuestas);
             lastFetchInfo.value = savedLastFetch && savedLastFetch.timestamp ? savedLastFetch : null;
+            ispAudit.value = savedAudit && Array.isArray(savedAudit.acceptedList) ? savedAudit : null;
         };
 
-        // Watchers independientes con debounce: elimina lag al escribir y no destruye la gráfica innecesariamente
+        // Watchers independientes con debounce
         watch(accounts, () => scheduleSave(STORAGE_KEYS.accounts, () => accounts.value), { deep: true });
         watch(blacklist, () => scheduleSave(STORAGE_KEYS.blacklist, () => blacklist.value), { deep: true });
         watch(pool, () => scheduleSave(STORAGE_KEYS.pool, () => pool.value), { deep: true });
@@ -200,6 +291,7 @@ createApp({
         watch(verificados, () => scheduleSave(STORAGE_KEYS.verificados, () => verificados.value), { deep: true });
         watch(encuestasBloqueadas, () => scheduleSave(STORAGE_KEYS.encuestas, () => encuestasBloqueadas.value), { deep: true });
         watch(lastFetchInfo, () => scheduleSave(STORAGE_KEYS.lastFetch, () => lastFetchInfo.value, 50), { deep: true });
+        watch(ispAudit, () => scheduleSave(STORAGE_KEYS.ispAudit, () => ispAudit.value, 50), { deep: true });
 
         // --- BADGE DE FRESCURA EN LA POOL ---
         const lastFetchBadge = computed(() => {
@@ -531,14 +623,21 @@ createApp({
             return result;
         });
 
-        // --- MOTOR DE EXTRACCIÓN EN VIVO (CLOUDFLARE WORKER · SOLO WIREGUARD · TODAS LAS ISPs DE INGLATERRA) ---
-        const purgeNonEnglandNodes = () => {
-            pool.value = pool.value.filter(n => (n.region || '').toLowerCase() === 'england');
+        // --- MOTOR DE EXTRACCIÓN EN VIVO (SOLO WIREGUARD + INGLATERRA + ASNs VERIFICADOS EN RIPE/OFCOM) ---
+        const purgeNonVerifiedNodes = () => {
+            pool.value = pool.value.filter(n =>
+                (n.region || '').toLowerCase() === 'england' &&
+                Boolean(getVerifiedIspMeta(n.asn || n.asn_isp, n.isp || n.asn_isp))
+            );
         };
 
         const processNodeData = (data) => {
             const currentPoolMap = new Map();
             const vistosSet = new Set();
+            const acceptedAuditMap = new Map();
+            const excludedAuditMap = new Map();
+            let acceptedNodesTotal = 0;
+            let excludedNodesTotal = 0;
 
             data.forEach(nodo => {
                 if (!nodo || !nodo.provider_id) return;
@@ -550,12 +649,29 @@ createApp({
                 if (!idCorto) return;
                 vistosSet.add(idCorto);
 
-                // Solo Inglaterra (conserva TODAS las ISPs del JSON para filtrarlas en el desplegable por ASN + ISP exacto)
+                // Solo Inglaterra
                 if ((nodo.location?.region || '').toLowerCase() !== 'england') return;
 
-                const asnStr = nodo.location?.asn != null ? String(nodo.location.asn).trim() : '';
+                const asnStr = extractAsn(nodo.location?.asn);
                 const ispNombre = (nodo.location?.isp || 'Desconocida').trim();
                 const asnIsp = `${asnStr} ${ispNombre}`.trim();
+                const auditKey = asnIsp.toLowerCase();
+                const verifiedMeta = getVerifiedIspMeta(asnStr, ispNombre);
+
+                if (!verifiedMeta) {
+                    excludedNodesTotal += 1;
+                    if (!excludedAuditMap.has(auditKey)) {
+                        excludedAuditMap.set(auditKey, { label: asnIsp, count: 0 });
+                    }
+                    excludedAuditMap.get(auditKey).count += 1;
+                    return;
+                }
+
+                acceptedNodesTotal += 1;
+                if (!acceptedAuditMap.has(auditKey)) {
+                    acceptedAuditMap.set(auditKey, { label: asnIsp, type: verifiedMeta.type, count: 0 });
+                }
+                acceptedAuditMap.get(auditKey).count += 1;
 
                 currentPoolMap.set(idCorto, {
                     id: idCorto,
@@ -564,9 +680,25 @@ createApp({
                     asn: asnStr,
                     isp: ispNombre,
                     asn_isp: asnIsp,
+                    ispType: verifiedMeta.type,
                     q_score: Number(nodo.quality?.quality || 0).toFixed(2)
                 });
             });
+
+            // Guarda el informe exacto de auditoría (aceptadas vs excluidas)
+            const acceptedList = Array.from(acceptedAuditMap.values())
+                .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+            const excludedList = Array.from(excludedAuditMap.values())
+                .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+
+            ispAudit.value = {
+                acceptedIsps: acceptedList.length,
+                acceptedNodes: acceptedNodesTotal,
+                excludedIsps: excludedList.length,
+                excludedNodes: excludedNodesTotal,
+                acceptedList,
+                excludedList
+            };
 
             // Actualiza lista de nodos vivos para clasificar Cuarentena (Activos vs Archivados)
             nodosVistosApi.value = Array.from(vistosSet);
@@ -582,10 +714,14 @@ createApp({
                 }
             });
 
-            // Reemplaza por completo la pool: cero nodos viejos ni desconectados
             pool.value = rawPool;
             nowTick.value = Date.now();
-            return rawPool.length;
+            return {
+                cleanCount: rawPool.length,
+                acceptedIsps: acceptedList.length,
+                excludedIsps: excludedList.length,
+                excludedNodes: excludedNodesTotal
+            };
         };
 
         const fetchMysteriumAPI = async () => {
@@ -611,9 +747,9 @@ createApp({
                     throw new Error('La API no devolvió nodos válidos en este momento');
                 }
 
-                const count = processNodeData(nodos);
-                lastFetchInfo.value = { source: 'En Vivo · WireGuard', timestamp: Date.now() };
-                showStatus(`¡En vivo! ${count} nodos WireGuard disponibles (todas las ISPs).`, 4000);
+                const stats = processNodeData(nodos);
+                lastFetchInfo.value = { source: 'En Vivo · RIPE Verificado', timestamp: Date.now() };
+                showStatus(`✓ ${stats.cleanCount} nodos limpios (${stats.acceptedIsps} ISPs verificadas · ${stats.excludedIsps} excluidas).`, 5000);
             } catch (e) {
                 const motivo = e.name === 'AbortError' ? 'Tiempo de espera agotado (15s)' : e.message;
                 console.warn('Error consultando Worker de Cloudflare:', e);
@@ -638,9 +774,9 @@ createApp({
                     else if (parsed.contents) nodes = JSON.parse(parsed.contents);
 
                     if (!Array.isArray(nodes)) throw new Error('Formato inválido');
-                    const count = processNodeData(nodes);
-                    lastFetchInfo.value = { source: 'JSON Manual (WG)', timestamp: Date.now() };
-                    showStatus(`JSON Manual cargado: ${count} nodos WireGuard disponibles.`, 4000);
+                    const stats = processNodeData(nodes);
+                    lastFetchInfo.value = { source: 'JSON Manual · RIPE', timestamp: Date.now() };
+                    showStatus(`JSON cargado: ${stats.cleanCount} nodos (${stats.acceptedIsps} ISPs verificadas · ${stats.excludedIsps} excluidas).`, 5000);
                 } catch (_) {
                     alert('🚫 Error al leer el archivo JSON.');
                 }
@@ -751,7 +887,7 @@ createApp({
             reinitIcons();
         };
 
-        // Pool base limpia (sin bloqueados, sin asignados, sin verificados, solo Inglaterra)
+        // Pool base limpia: solo Inglaterra + solo ASNs verificados RIPE/Ofcom + excluyendo Cuarentena/Cuentas/Verificados
         const baseCleanPool = computed(() => {
             const blockedSet = new Set(blacklist.value.map(normalizeNodeId));
             const usedSet = new Set(accounts.value.map(a => normalizeNodeId(a.nodeId)).filter(Boolean));
@@ -763,7 +899,8 @@ createApp({
                     !blockedSet.has(id) &&
                     !usedSet.has(id) &&
                     !verifiedSet.has(id) &&
-                    (n.region || '').toLowerCase() === 'england'
+                    (n.region || '').toLowerCase() === 'england' &&
+                    Boolean(getVerifiedIspMeta(n.asn || n.asn_isp, n.isp || n.asn_isp))
                 );
             });
         });
@@ -771,7 +908,15 @@ createApp({
         const totalPoolCount = computed(() => baseCleanPool.value.length);
 
         const top5PoolCount = computed(() =>
-            baseCleanPool.value.filter(n => isIspPermitida(n.isp || n.asn_isp)).length
+            baseCleanPool.value.filter(n => isTop5Isp(n.isp || n.asn_isp)).length
+        );
+
+        const mobilePoolCount = computed(() =>
+            baseCleanPool.value.filter(n => n.ispType === 'Móvil').length
+        );
+
+        const fixedPoolCount = computed(() =>
+            baseCleanPool.value.filter(n => n.ispType !== 'Móvil').length
         );
 
         // Lista desplegable exacta por "ASN + Nombre de ISP" (separa BT, Plusnet, EE, etc.)
@@ -781,15 +926,16 @@ createApp({
                 const raw = (n.asn_isp || 'Desconocida').trim();
                 const lower = raw.toLowerCase();
                 if (!map.has(lower)) {
-                    map.set(lower, { value: lower, label: raw, count: 0 });
+                    map.set(lower, { value: lower, label: raw, type: n.ispType || 'Hogar', count: 0 });
                 }
                 map.get(lower).count += 1;
             });
 
             const selectedRaw = (poolFilters.value.isp || '').trim();
             const selectedLower = selectedRaw.toLowerCase();
-            if (selectedRaw && selectedRaw !== '__TOP5__' && !map.has(selectedLower)) {
-                map.set(selectedLower, { value: selectedLower, label: selectedRaw, count: 0 });
+            const presets = new Set(['', '__top5__', '__fixed__', '__mobile__']);
+            if (!presets.has(selectedLower) && !map.has(selectedLower)) {
+                map.set(selectedLower, { value: selectedLower, label: selectedRaw, type: 'Hogar', count: 0 });
             }
 
             return Array.from(map.values())
@@ -804,7 +950,11 @@ createApp({
                 result = result.filter(n => n.id.toLowerCase().includes(s));
             }
             if (poolFilters.value.isp === '__TOP5__') {
-                result = result.filter(n => isIspPermitida(n.isp || n.asn_isp));
+                result = result.filter(n => isTop5Isp(n.isp || n.asn_isp));
+            } else if (poolFilters.value.isp === '__MOBILE__') {
+                result = result.filter(n => n.ispType === 'Móvil');
+            } else if (poolFilters.value.isp === '__FIXED__') {
+                result = result.filter(n => n.ispType !== 'Móvil');
             } else if (poolFilters.value.isp) {
                 const targetIsp = poolFilters.value.isp.toLowerCase().trim();
                 result = result.filter(n => (n.asn_isp || 'Desconocida').trim().toLowerCase() === targetIsp);
@@ -988,7 +1138,8 @@ createApp({
                 encuestasBloqueadas: encuestasBloqueadas.value,
                 maxPorCiudad: maxPorCiudad.value,
                 nodosVistosApi: nodosVistosApi.value,
-                lastFetchInfo: lastFetchInfo.value
+                lastFetchInfo: lastFetchInfo.value,
+                ispAudit: ispAudit.value
             };
             const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
@@ -1027,8 +1178,9 @@ createApp({
                         nodosVistosApi.value = Array.from(new Set(data.nodosVistosApi.map(normalizeNodeId).filter(Boolean)));
                     }
                     if (data.lastFetchInfo && data.lastFetchInfo.timestamp) lastFetchInfo.value = data.lastFetchInfo;
+                    if (data.ispAudit && Array.isArray(data.ispAudit.acceptedList)) ispAudit.value = data.ispAudit;
 
-                    purgeNonEnglandNodes();
+                    purgeNonVerifiedNodes();
                     reinitIcons();
                     updateCharts();
                     showStatus('¡Respaldo restaurado con éxito!');
@@ -1042,7 +1194,7 @@ createApp({
 
         onMounted(() => {
             loadData();
-            purgeNonEnglandNodes();
+            purgeNonVerifiedNodes();
             reinitIcons();
             updateCharts();
             setInterval(() => { nowTick.value = Date.now(); }, 30000);
@@ -1058,7 +1210,8 @@ createApp({
             collisionCount, hasCollision, addAccount, removeAccount, deleteAllAccounts, processBulkBlacklist, removeBlacklistNode,
             fetchMysteriumAPI, importPoolJSON, copyToClipboard, burnDirectlyFromPool, burnNodeFromAccount,
             filteredPool, poolFilters, poolSort, togglePoolSort, lastFetchBadge,
-            totalPoolCount, top5PoolCount, availableIspOptions,
+            totalPoolCount, top5PoolCount, fixedPoolCount, mobilePoolCount, availableIspOptions,
+            ispAudit, showAuditModal, openAuditModal,
             processedAccounts, accountSearch, accountSort, toggleAccountSort,
             showBulkLoadModal, bulkLoadText, bulkReplaceExisting, processBulkLoad, fetchSingleISP, forceEnrichmentSweep,
             ispStats, autoDetectIP, manualIPCheck, undoIp,

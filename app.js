@@ -2,10 +2,11 @@ const { createApp, ref, computed, watch, onMounted, nextTick } = Vue;
 
 const generateUid = () => Date.now().toString(36) + Math.random().toString(36).substring(2);
 
-// Puente propio en Cloudflare Workers:
-// - Ruta "/"          -> Mysterium en tiempo real (GB + residencial + WireGuard)
-// - Ruta "/ipqs?ip=X" -> IPQualityScore (tu API Key vive privada en Cloudflare, nunca en GitHub)
-const CLOUDFLARE_WORKER_URL = 'https://script.google.com/macros/s/AKfycbzBGjhPlVYi69zHZpNS55tRzpt84PH_0p4SF8aCPn_5Z4zTMatXLtELwsnDWVRqeP9j/exec';
+// Puente propio en Cloudflare Workers: consulta Mysterium en tiempo real (GB + residencial + WireGuard) sin CORS
+const CLOUDFLARE_WORKER_URL = 'https://mysterium-puente.jhonfranknavarrosomoza.workers.dev/';
+
+// Puente propio en Google Apps Script: consulta IPQualityScore sin bloqueos de Cloudflare
+const IPQS_PROXY_URL = 'https://script.google.com/macros/s/AKfycbzBGjhPlVYi69zHZpNS55tRzpt84PH_0p4SF8aCPn_5Z4zTMatXLtELwsnDWVRqeP9j/exec';
 
 const STORAGE_KEYS = {
     accounts: 'vpn_nexus_acc',
@@ -26,6 +27,7 @@ const FRESH_BADGE_MINUTES = 15;
 // REGISTRO OFICIAL VERIFICADO (RIPE NCC / OFCOM / BGP.TOOLS — REINO UNIDO)
 // Solo ASNs comprobados como proveedores residenciales de hogar, fibra altnet
 // o redes móviles oficiales (Eyeball / Home ISP).
+// Excluye automáticamente datacenters, hosting, VPS y granjas proxy (ej. AS402072 Ozonti).
 // ============================================================================
 const VERIFIED_UK_ASNS = {
     // --- Grandes ISPs Residenciales del Reino Unido (Hogar) ---
@@ -77,11 +79,13 @@ const VERIFIED_UK_ASNS = {
     '41230':  { name: 'ASK4 Residential', type: 'Fibra' }
 };
 
+// Detecta el ASN limpio (ej. "2856" desde 2856 o "2856 British Telecommunications...")
 const extractAsn = (asnOrCombined) => {
     const m = String(asnOrCombined || '').trim().match(/^(?:AS)?(\d+)/i);
     return m ? m[1] : '';
 };
 
+// Clasifica un nodo según el registro RIPE/Ofcom (y marca EE en AS2856 como Móvil/Hogar EE)
 const getVerifiedIspMeta = (asnInput, ispName) => {
     const asn = extractAsn(asnInput);
     const meta = VERIFIED_UK_ASNS[asn];
@@ -92,6 +96,7 @@ const getVerifiedIspMeta = (asnInput, ispName) => {
     return meta;
 };
 
+// Preset rápido: tus 5 ISPs fijas principales (sin EE ni Plusnet)
 const ISP_TOP5 = [
     /british telecommunications/i,
     /sky uk/i,
@@ -103,12 +108,6 @@ const ISP_TOP5 = [
 const isTop5Isp = (isp) => ISP_TOP5.some(rx => rx.test(isp || ''));
 const normalizeNodeId = (id) => (id || '').toString().trim().toLowerCase().substring(0, 14);
 const normalizarCodigo = (c) => (c || '').toString().trim().toUpperCase().replace(/\s+/g, '');
-
-const isValidIP = (ip) => {
-    const clean = (ip || '').toString().trim();
-    if (!clean || clean === '0.0.0.0' || clean === 'Pendiente') return false;
-    return /^(?:\d{1,3}\.){3}\d{1,3}$/.test(clean) || /^[0-9a-f:]+:[0-9a-f:]+$/i.test(clean);
-};
 
 const safeParseJSON = (key, fallback) => {
     try {
@@ -145,23 +144,6 @@ const dedupeEncuestas = (lista) => {
     return limpias;
 };
 
-const normalizeIpqsData = (d) => {
-    if (!d || typeof d !== 'object' || typeof d.score !== 'number') return null;
-    return {
-        score: d.score,
-        proxy: Boolean(d.proxy),
-        vpn: Boolean(d.vpn),
-        activeVpn: Boolean(d.activeVpn),
-        tor: Boolean(d.tor),
-        recentAbuse: Boolean(d.recentAbuse),
-        botStatus: Boolean(d.botStatus),
-        connectionType: d.connectionType || '',
-        abuseVelocity: d.abuseVelocity || '',
-        checkedIp: (d.checkedIp || '').trim(),
-        checkedAt: d.checkedAt || null
-    };
-};
-
 const normalizeAccount = (a) => ({
     uid: (a && a.uid) || generateUid(),
     name: (a && a.name) || '',
@@ -172,8 +154,7 @@ const normalizeAccount = (a) => ({
     isp: (a && a.isp) || 'Desconocido',
     county: (a && a.county) || 'Desconocido',
     previousIp: (a && a.previousIp) || null,
-    ipqs: normalizeIpqsData(a && a.ipqs),
-    previousIpqs: normalizeIpqsData(a && a.previousIpqs)
+    ipqs: (a && a.ipqs && typeof a.ipqs === 'object') ? a.ipqs : null
 });
 
 const normalizePoolItem = (n) => {
@@ -201,10 +182,8 @@ createApp({
         const accounts = ref([]);
         const accountSearch = ref('');
         const accountSort = ref({ field: null, desc: false });
-
-        // Estado de carga IPQualityScore por cuenta y en lote
-        const ipqsLoadingMap = ref({});
-        const isSweepingIPQS = ref(false);
+        const analyzingIpqsUid = ref(null);
+        const isScanningIpqs = ref(false);
 
         const pool = ref([]);
         const poolFilters = ref({ nodeId: '', isp: '', city: '', minQuality: '' });
@@ -308,6 +287,7 @@ createApp({
             ispAudit.value = savedAudit && Array.isArray(savedAudit.acceptedList) ? savedAudit : null;
         };
 
+        // Watchers independientes con debounce
         watch(accounts, () => scheduleSave(STORAGE_KEYS.accounts, () => accounts.value), { deep: true });
         watch(blacklist, () => scheduleSave(STORAGE_KEYS.blacklist, () => blacklist.value), { deep: true });
         watch(pool, () => scheduleSave(STORAGE_KEYS.pool, () => pool.value), { deep: true });
@@ -318,160 +298,82 @@ createApp({
         watch(lastFetchInfo, () => scheduleSave(STORAGE_KEYS.lastFetch, () => lastFetchInfo.value, 50), { deep: true });
         watch(ispAudit, () => scheduleSave(STORAGE_KEYS.ispAudit, () => ispAudit.value, 50), { deep: true });
 
-        // --- HELPERS VISUALES IPQUALITYSCORE ---
-        const getIpqsBadgeClass = (score) => {
-            if (score === null || score === undefined) return 'bg-slate-800 text-slate-400 border-slate-700';
-            if (score >= 85) return 'bg-rose-900/50 text-rose-300 border-rose-500/70';
-            if (score >= 75) return 'bg-orange-900/50 text-orange-300 border-orange-600/60';
-            if (score >= 30) return 'bg-amber-900/40 text-amber-300 border-amber-600/60';
-            return 'bg-emerald-900/40 text-emerald-300 border-emerald-600/60';
+        // --- ANÁLISIS DE RIESGO IPQUALITYSCORE (VÍA GOOGLE APPS SCRIPT) ---
+        const isValidIpForIpqs = (ip) => {
+            const clean = (ip || '').trim();
+            return Boolean(clean && clean !== '0.0.0.0' && clean !== 'Pendiente' && clean.includes('.'));
         };
 
-        const getIpqsFlags = (ipqs) => {
-            if (!ipqs) return [];
-            const flags = [];
-            if (ipqs.tor) flags.push({ text: 'TOR', cls: 'bg-rose-600/30 text-rose-300 border border-rose-500/40' });
-            if (ipqs.activeVpn || ipqs.vpn) flags.push({ text: 'VPN', cls: 'bg-rose-600/30 text-rose-300 border border-rose-500/40' });
-            if (ipqs.proxy) flags.push({ text: 'PROXY', cls: 'bg-amber-600/30 text-amber-300 border border-amber-500/40' });
-            if (ipqs.recentAbuse) flags.push({ text: 'ABUSO', cls: 'bg-rose-600/30 text-rose-300 border border-rose-500/40' });
-            if (ipqs.botStatus) flags.push({ text: 'BOT', cls: 'bg-purple-600/30 text-purple-300 border border-purple-500/40' });
-            if (flags.length === 0) flags.push({ text: 'LIMPIA', cls: 'bg-emerald-600/20 text-emerald-400 border border-emerald-600/30' });
-            return flags;
-        };
-
-        const getIpqsTooltip = (ipqs) => {
-            if (!ipqs) return '';
-            const fecha = ipqs.checkedAt ? new Date(ipqs.checkedAt).toLocaleString() : '';
-            const partes = [
-                `Fraud Score: ${ipqs.score}/100`,
-                ipqs.connectionType ? `Conexión: ${ipqs.connectionType}` : '',
-                `Proxy: ${ipqs.proxy ? 'Sí' : 'No'} · VPN: ${ipqs.vpn || ipqs.activeVpn ? 'Sí' : 'No'} · Tor: ${ipqs.tor ? 'Sí' : 'No'}`,
-                `Abuso reciente: ${ipqs.recentAbuse ? 'Sí' : 'No'} · Bot: ${ipqs.botStatus ? 'Sí' : 'No'}`,
-                ipqs.abuseVelocity ? `Velocidad de abuso: ${ipqs.abuseVelocity}` : '',
-                fecha ? `Analizada: ${fecha}` : ''
-            ].filter(Boolean);
-            return partes.join('\n');
-        };
-
-        const pendingIpqsCount = computed(() =>
-            accounts.value.filter(a => {
-                const ip = (a.ip || '').trim();
-                return isValidIP(ip) && (!a.ipqs || a.ipqs.checkedIp !== ip);
-            }).length
-        );
-
-        const highRiskIpqsCount = computed(() =>
-            accounts.value.filter(a => a.ipqs && typeof a.ipqs.score === 'number' && a.ipqs.score >= 75).length
-        );
-
-        // --- CONSULTA INDIVIDUAL A IPQUALITYSCORE VÍA CLOUDFLARE WORKER ---
-        const fetchSingleIPQS = async (acc, force = false) => {
-            const ip = (acc.ip || '').trim();
-            if (!isValidIP(ip)) return { ok: false, skipped: true };
-
-            if (!force && acc.ipqs && acc.ipqs.checkedIp === ip) {
-                return { ok: true, cached: true };
-            }
-
-            if (ipqsLoadingMap.value[acc.uid]) return { ok: false, skipped: true };
-            ipqsLoadingMap.value[acc.uid] = true;
-
-            const controller = new AbortController();
-            const timeout = setTimeout(() => controller.abort(), 15000);
+        const analyzeAccountIPQS = async (acc, silent = false) => {
+            if (!acc || !isValidIpForIpqs(acc.ip)) return false;
+            const ipClean = acc.ip.trim();
+            analyzingIpqsUid.value = acc.uid;
 
             try {
-                const url = `${CLOUDFLARE_WORKER_URL}/ipqs?ip=${encodeURIComponent(ip)}&t=${Date.now()}`;
-                const res = await fetch(url, {
-                    headers: { 'Accept': 'application/json' },
-                    cache: 'no-store',
-                    signal: controller.signal
+                const res = await fetch(`${IPQS_PROXY_URL}?ip=${encodeURIComponent(ipClean)}`, {
+                    method: 'GET',
+                    redirect: 'follow'
                 });
-
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const data = await res.json();
 
-                if (Array.isArray(data)) {
-                    throw new Error('Tu Cloudflare Worker aún no tiene el código actualizado de /ipqs. Pega el código nuevo en Cloudflare y pulsa Deploy.');
+                if (!data || data.success === false) {
+                    throw new Error((data && (data.message || data.error)) || 'Respuesta inválida de IPQualityScore');
                 }
 
-                if (!res.ok || data.success === false || data.error) {
-                    throw new Error(data.message || data.error || `HTTP ${res.status}`);
-                }
+                const score = Number(data.fraud_score || 0);
+                let label = 'LIMPIA';
+                if (data.tor || data.active_tor) label = 'TOR';
+                else if (data.vpn || data.active_vpn) label = 'VPN';
+                else if (data.proxy) label = 'PROXY';
+                else if (score >= 75) label = 'RIESGO';
+                else if (score >= 40) label = 'MEDIA';
 
                 acc.ipqs = {
-                    score: typeof data.fraud_score === 'number' ? data.fraud_score : 0,
+                    score,
+                    label,
                     proxy: Boolean(data.proxy),
-                    vpn: Boolean(data.vpn),
-                    activeVpn: Boolean(data.active_vpn),
-                    tor: Boolean(data.tor),
-                    recentAbuse: Boolean(data.recent_abuse),
-                    botStatus: Boolean(data.bot_status),
-                    connectionType: data.connection_type || '',
-                    abuseVelocity: data.abuse_velocity || '',
-                    checkedIp: ip,
+                    vpn: Boolean(data.vpn || data.active_vpn),
+                    tor: Boolean(data.tor || data.active_tor),
                     checkedAt: new Date().toISOString()
                 };
 
-                if (force) {
-                    showStatus(`IPQS [${acc.name}]: puntaje ${acc.ipqs.score}/100`, 3500);
+                if (!silent) {
+                    showStatus(`IPQS ${acc.name}: ${score}/100 (${label})`, 3500);
                 }
-                return { ok: true, data: acc.ipqs };
-            } catch (e) {
-                const msg = e.name === 'AbortError' ? 'Tiempo de espera agotado (15s)' : e.message;
-                console.warn(`Error IPQualityScore para ${ip}:`, e);
-                if (force) {
-                    alert(`🚫 Error consultando IPQualityScore para ${ip}:\n\n${msg}`);
+                return true;
+            } catch (err) {
+                if (!silent) {
+                    alert(`🚫 Error consultando IPQualityScore para ${ipClean}:\n\n${err.message}`);
                 }
-                return { ok: false, error: msg };
+                return false;
             } finally {
-                clearTimeout(timeout);
-                delete ipqsLoadingMap.value[acc.uid];
+                if (analyzingIpqsUid.value === acc.uid) analyzingIpqsUid.value = null;
             }
         };
 
-        // --- ESCANEO EN LOTE (SOLO IPS SIN ANALIZAR O CAMBIADAS) ---
-        const sweepPendingIPQS = async () => {
-            if (isSweepingIPQS.value) return;
-            const pendientes = accounts.value.filter(a => {
-                const ip = (a.ip || '').trim();
-                return isValidIP(ip) && (!a.ipqs || a.ipqs.checkedIp !== ip);
-            });
-
+        const analyzeAllPendingIPQS = async () => {
+            if (isScanningIpqs.value) return;
+            const pendientes = accounts.value.filter(a => isValidIpForIpqs(a.ip) && !a.ipqs);
             if (pendientes.length === 0) {
-                showStatus('Todas las cuentas con IP ya tienen su puntaje IPQS al día.');
+                showStatus('Todas las cuentas con IP ya tienen puntaje IPQS.', 3500);
                 return;
             }
 
-            const ok = confirm(`Se analizarán ${pendientes.length} IP(s) pendiente(s) en IPQualityScore (consumirá ${pendientes.length} consulta(s) de tu cuenta).\n\n¿Continuar?`);
-            if (!ok) return;
-
-            isSweepingIPQS.value = true;
-            let exitosas = 0;
-            let ultimoError = '';
+            isScanningIpqs.value = true;
+            let okCount = 0;
+            showStatus(`Analizando IPQS (0/${pendientes.length})...`, 0);
 
             for (let i = 0; i < pendientes.length; i++) {
                 const acc = pendientes[i];
                 showStatus(`Analizando IPQS (${i + 1}/${pendientes.length}): ${acc.name}...`, 0);
-                const r = await fetchSingleIPQS(acc, false);
-                if (r.ok) {
-                    exitosas += 1;
-                } else if (r.error) {
-                    ultimoError = r.error;
-                    if (/credit|quota|limit|key|worker/i.test(r.error)) {
-                        alert(`🚫 Análisis detenido:\n\n${r.error}`);
-                        break;
-                    }
-                }
-                if (i < pendientes.length - 1) {
-                    await new Promise(resolve => setTimeout(resolve, 350));
-                }
+                const ok = await analyzeAccountIPQS(acc, true);
+                if (ok) okCount++;
+                await new Promise(r => setTimeout(r, 500));
             }
 
-            isSweepingIPQS.value = false;
-            if (exitosas > 0) {
-                showStatus(`¡IPQS listo! ${exitosas} de ${pendientes.length} IP(s) analizadas.`, 4500);
-            } else if (ultimoError) {
-                showStatus(`Error IPQS: ${ultimoError}`, 5000);
-            }
+            isScanningIpqs.value = false;
+            showStatus(`✓ IPQS completado: ${okCount}/${pendientes.length} cuentas analizadas.`, 4500);
         };
 
         // --- BADGE DE FRESCURA EN LA POOL ---
@@ -492,32 +394,26 @@ createApp({
             const lineas = bulkLoadText.value.trim().split('\n');
 
             const cityLookup = new Map();
-            const ipqsLookup = new Map();
             pool.value.forEach(n => { if (n.id && n.city) cityLookup.set(n.id, n.city); });
             verificados.value.forEach(n => { if (n.id && n.city) cityLookup.set(n.id, n.city); });
-            accounts.value.forEach(a => {
-                if (a.nodeId && a.city) cityLookup.set(a.nodeId, a.city);
-                if (a.ip && a.ipqs && a.ipqs.checkedIp === a.ip.trim()) ipqsLookup.set(a.ip.trim(), a.ipqs);
-            });
+            accounts.value.forEach(a => { if (a.nodeId && a.city) cityLookup.set(a.nodeId, a.city); });
 
             const nuevasCuentas = [];
             lineas.forEach(linea => {
                 const partes = linea.trim().split(/\s+/);
                 if (partes.length >= 2) {
                     const nodeIdAsignado = partes.length >= 3 ? normalizeNodeId(partes[2]) : '';
-                    const ipAsignada = partes.length >= 4 ? partes[3].trim() : '';
                     nuevasCuentas.push({
                         uid: generateUid(),
                         name: partes[0],
                         fecha: partes[1],
                         nodeId: nodeIdAsignado,
                         city: nodeIdAsignado ? (cityLookup.get(nodeIdAsignado) || '') : '',
-                        ip: ipAsignada,
+                        ip: partes.length >= 4 ? partes[3] : '',
                         isp: 'Desconocido',
                         county: 'Desconocido',
                         previousIp: null,
-                        ipqs: ipAsignada ? (ipqsLookup.get(ipAsignada) || null) : null,
-                        previousIpqs: null
+                        ipqs: null
                     });
                 }
             });
@@ -661,37 +557,29 @@ createApp({
             updateCharts();
         };
 
-        // --- DETECCIÓN DE IP, CAMBIO MANUAL Y DESHACER (CON AUTO-ANÁLISIS IPQS) ---
+        // --- DETECCIÓN DE IP Y DESHACER ---
         const autoDetectIP = async (acc) => {
             if (acc.ip && acc.ip !== '0.0.0.0' && acc.ip !== 'Pendiente') {
                 const confirmed = confirm(`¿Aseguraste que el VPN de [${acc.name}] está encendido?\n\nEsto reemplazará la IP: ${acc.ip}`);
                 if (!confirmed) return;
             }
 
-            showStatus(`Detectando red y puntaje IPQS para ${acc.name}...`, 0);
+            showStatus(`Detectando red para ${acc.name}...`, 0);
             try {
                 const res = await fetch('https://api.ipify.org?format=json', { cache: 'no-store' });
                 const data = await res.json();
 
                 acc.previousIp = acc.ip;
-                acc.previousIpqs = acc.ipqs ? { ...acc.ipqs } : null;
                 acc.ip = data.ip;
                 acc.ipqs = null;
 
-                await Promise.all([
-                    fetchSingleISP(acc),
-                    fetchSingleIPQS(acc, false)
-                ]);
+                await fetchSingleISP(acc);
 
                 if (hasCollision(acc)) {
                     alert(`🚨 ¡ALERTA DE COLISIÓN!\nLa IP ${acc.ip} choca con otra cuenta (mismo bloque /24). Quema este nodo o usa Deshacer si fue un error.`);
                     showStatus('⚠️ Colisión detectada en /24.');
-                } else if (acc.ipqs && acc.ipqs.score >= 75) {
-                    showStatus(`⚠️ IP detectada con riesgo alto IPQS: ${acc.ipqs.score}/100`, 5000);
-                } else if (acc.ipqs) {
-                    showStatus(`IP limpia · Puntaje IPQS: ${acc.ipqs.score}/100`, 4000);
                 } else {
-                    showStatus('IP detectada.');
+                    showStatus('IP limpia. Conexión segura.');
                 }
             } catch (_) {
                 alert('Error detectando IP. Verifica tu conexión a internet.');
@@ -703,9 +591,8 @@ createApp({
         const undoIp = async (acc) => {
             if (acc.previousIp) {
                 acc.ip = acc.previousIp;
-                acc.ipqs = acc.previousIpqs ? { ...acc.previousIpqs } : null;
                 acc.previousIp = null;
-                acc.previousIpqs = null;
+                acc.ipqs = null;
                 showStatus('¡Se restauró la IP anterior por seguridad!');
                 await fetchSingleISP(acc);
                 updateCharts();
@@ -713,26 +600,12 @@ createApp({
         };
 
         const manualIPCheck = async (acc) => {
-            const ip = (acc.ip || '').trim();
-            acc.ip = ip;
-            if (!ip) {
+            if (acc.ip && acc.ip.includes('.')) {
                 acc.ipqs = null;
-                return;
-            }
-            if (isValidIP(ip)) {
                 if (hasCollision(acc)) {
-                    alert(`🚨 ¡ALERTA DE COLISIÓN!\nLa IP ${ip} choca con otra cuenta activa.`);
+                    alert(`🚨 ¡ALERTA DE COLISIÓN!\nLa IP ${acc.ip} choca con otra cuenta activa.`);
                 }
-                const ipChanged = !acc.ipqs || acc.ipqs.checkedIp !== ip;
-                if (ipChanged) {
-                    acc.ipqs = null;
-                    await Promise.all([
-                        fetchSingleISP(acc),
-                        fetchSingleIPQS(acc, false)
-                    ]);
-                } else {
-                    await fetchSingleISP(acc);
-                }
+                await fetchSingleISP(acc);
                 updateCharts();
             }
         };
@@ -749,8 +622,7 @@ createApp({
                 isp: 'Desconocido',
                 county: 'Desconocido',
                 previousIp: null,
-                ipqs: null,
-                previousIpqs: null
+                ipqs: null
             });
             reinitIcons();
         };
@@ -784,7 +656,6 @@ createApp({
             acc.county = 'Desconocido';
             acc.previousIp = null;
             acc.ipqs = null;
-            acc.previousIpqs = null;
             updateCharts();
         };
 
@@ -821,30 +692,24 @@ createApp({
             let result = accounts.value;
             if (accountSearch.value) {
                 const s = accountSearch.value.toLowerCase().trim();
-                result = result.filter(a => {
-                    const flagsStr = a.ipqs ? getIpqsFlags(a.ipqs).map(f => f.text).join(' ').toLowerCase() : '';
-                    const scoreStr = a.ipqs && typeof a.ipqs.score === 'number' ? String(a.ipqs.score) : '';
-                    return (
-                        (a.name || '').toLowerCase().includes(s) ||
-                        (a.nodeId || '').toLowerCase().includes(s) ||
-                        (a.ip || '').toLowerCase().includes(s) ||
-                        (a.isp || '').toLowerCase().includes(s) ||
-                        (a.county || '').toLowerCase().includes(s) ||
-                        flagsStr.includes(s) ||
-                        scoreStr.includes(s)
-                    );
-                });
+                result = result.filter(a =>
+                    (a.name || '').toLowerCase().includes(s) ||
+                    (a.nodeId || '').toLowerCase().includes(s) ||
+                    (a.ip || '').toLowerCase().includes(s) ||
+                    (a.isp || '').toLowerCase().includes(s) ||
+                    (a.county || '').toLowerCase().includes(s) ||
+                    ((a.ipqs && a.ipqs.label) || '').toLowerCase().includes(s)
+                );
             }
             if (accountSort.value.field) {
-                const f = accountSort.value.field;
                 result = [...result].sort((a, b) => {
-                    if (f === 'ipqsScore') {
-                        const valA = a.ipqs && typeof a.ipqs.score === 'number' ? a.ipqs.score : -1;
-                        const valB = b.ipqs && typeof b.ipqs.score === 'number' ? b.ipqs.score : -1;
-                        return accountSort.value.desc ? valB - valA : valA - valB;
+                    if (accountSort.value.field === 'ipqs') {
+                        const scoreA = a.ipqs ? Number(a.ipqs.score) : -1;
+                        const scoreB = b.ipqs ? Number(b.ipqs.score) : -1;
+                        return accountSort.value.desc ? scoreB - scoreA : scoreA - scoreB;
                     }
-                    const valA = (a[f] || '').toLowerCase();
-                    const valB = (b[f] || '').toLowerCase();
+                    const valA = (a[accountSort.value.field] || '').toLowerCase();
+                    const valB = (b[accountSort.value.field] || '').toLowerCase();
                     if (valA < valB) return accountSort.value.desc ? 1 : -1;
                     if (valA > valB) return accountSort.value.desc ? -1 : 1;
                     return 0;
@@ -959,7 +824,7 @@ createApp({
             const timeout = setTimeout(() => controller.abort(), 15000);
 
             try {
-                const res = await fetch(`${CLOUDFLARE_WORKER_URL}/?t=${Date.now()}`, {
+                const res = await fetch(`${CLOUDFLARE_WORKER_URL}?t=${Date.now()}`, {
                     headers: { 'Accept': 'application/json' },
                     cache: 'no-store',
                     signal: controller.signal
@@ -1101,7 +966,6 @@ createApp({
             acc.county = 'Desconocido';
             acc.previousIp = null;
             acc.ipqs = null;
-            acc.previousIpqs = null;
             showAccountSelectModal.value = false;
             showStatus(`Nodo asignado con éxito a ${acc.name}`);
 
@@ -1439,10 +1303,9 @@ createApp({
             totalPoolCount, top5PoolCount, fixedPoolCount, mobilePoolCount, availableIspOptions,
             ispAudit, showAuditModal, openAuditModal,
             processedAccounts, accountSearch, accountSort, toggleAccountSort,
+            analyzingIpqsUid, isScanningIpqs, isValidIpForIpqs, analyzeAccountIPQS, analyzeAllPendingIPQS,
             showBulkLoadModal, bulkLoadText, bulkReplaceExisting, processBulkLoad, fetchSingleISP, forceEnrichmentSweep,
             ispStats, autoDetectIP, manualIPCheck, undoIp,
-            isValidIP, ipqsLoadingMap, isSweepingIPQS, pendingIpqsCount, highRiskIpqsCount,
-            fetchSingleIPQS, sweepPendingIPQS, getIpqsBadgeClass, getIpqsFlags, getIpqsTooltip,
             showAccountSelectModal, nodeToAssign, nodeToAssignCity, openAccountSelectModal, confirmAssign,
             downloadBackup, restoreBackup, isFetchingPool,
             maxPorCiudad, cityCounts, cuentasEnCiudad,

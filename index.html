@@ -101,7 +101,7 @@
 
                 <!-- ==================== VISTA: DASHBOARD GRÁFICO ==================== -->
                 <div v-show="currentTab === 'dashboard'" class="h-full flex flex-col gap-6">
-                    <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                         <div class="bg-slate-800 rounded-2xl border border-slate-700 p-5 flex items-center gap-5 shadow-lg">
                             <div class="w-12 h-12 rounded-xl bg-indigo-500/20 flex items-center justify-center text-indigo-400"><i data-lucide="users" class="w-6 h-6"></i></div>
                             <div><p class="text-[11px] font-bold text-slate-400 uppercase">Cuentas Totales</p><h3 class="text-3xl font-black text-white">{{ accounts.length }}</h3></div>
@@ -113,13 +113,6 @@
                         <div class="bg-slate-800 rounded-2xl border border-slate-700 p-5 flex items-center gap-5 shadow-lg">
                             <div class="w-12 h-12 rounded-xl bg-rose-500/20 flex items-center justify-center text-rose-400"><i data-lucide="alert-triangle" class="w-6 h-6"></i></div>
                             <div><p class="text-[11px] font-bold text-slate-400 uppercase">Choques (Red /24)</p><h3 class="text-3xl font-black text-white">{{ collisionCount }}</h3></div>
-                        </div>
-                        <div class="bg-slate-800 rounded-2xl border border-slate-700 p-5 flex items-center gap-5 shadow-lg">
-                            <div class="w-12 h-12 rounded-xl bg-amber-500/20 flex items-center justify-center text-amber-400"><i data-lucide="shield-alert" class="w-6 h-6"></i></div>
-                            <div>
-                                <p class="text-[11px] font-bold text-slate-400 uppercase">IPs Riesgo IPQS (&ge;75)</p>
-                                <h3 class="text-3xl font-black" :class="highRiskIpqsCount > 0 ? 'text-rose-400' : 'text-emerald-400'">{{ highRiskIpqsCount }}</h3>
-                            </div>
                         </div>
                     </div>
 
@@ -154,13 +147,10 @@
                                 </button>
                             </div>
                             <div class="flex-1 overflow-auto pr-2 space-y-2">
-                                <div v-for="acc in accounts.filter(a => a.ip && a.ip !== 'Pendiente')" :key="acc.uid" class="flex justify-between items-center gap-2 bg-slate-900 p-2.5 rounded-lg border border-slate-700">
-                                    <span class="font-bold text-slate-200 text-xs w-14 truncate">{{ acc.name }}</span>
+                                <div v-for="acc in accounts.filter(a => a.ip && a.ip !== 'Pendiente')" :key="acc.uid" class="flex justify-between items-center bg-slate-900 p-2.5 rounded-lg border border-slate-700">
+                                    <span class="font-bold text-slate-200 text-xs w-16">{{ acc.name }}</span>
                                     <span class="font-mono text-xs text-slate-400">{{ acc.ip }}</span>
-                                    <span v-if="acc.ipqs && acc.ipqs.score !== null" :class="getIpqsBadgeClass(acc.ipqs.score)" class="px-2 py-0.5 rounded-full text-[10px] font-black border shrink-0" :title="getIpqsTooltip(acc.ipqs)">
-                                        {{ acc.ipqs.score }}
-                                    </span>
-                                    <span class="px-2 py-0.5 rounded text-[10px] font-black truncate max-w-[85px]" :class="acc.isp === 'Desconocido' ? 'bg-rose-500/20 text-rose-400' : 'bg-emerald-500/20 text-emerald-400'">{{ (acc.isp || 'Desconocido').substring(0, 14) }}</span>
+                                    <span class="px-2 py-0.5 rounded text-[10px] font-black truncate max-w-[90px]" :class="acc.isp === 'Desconocido' ? 'bg-rose-500/20 text-rose-400' : 'bg-emerald-500/20 text-emerald-400'">{{ (acc.isp || 'Desconocido').substring(0, 15) }}</span>
                                 </div>
                             </div>
                         </div>
@@ -177,8 +167,8 @@
                             <button @click="showBulkLoadModal = true" class="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-lg flex items-center gap-2 shadow-indigo-500/20">
                                 <i data-lucide="clipboard-paste" class="w-4 h-4"></i> Carga Masiva (Bulk)
                             </button>
-                            <button @click="sweepPendingIPQS" :disabled="isSweepingIPQS" :class="isSweepingIPQS ? 'opacity-50 cursor-not-allowed' : 'hover:bg-cyan-500'" class="bg-cyan-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-lg flex items-center gap-2 shadow-cyan-500/20" title="Analiza en IPQualityScore solo las cuentas que tienen IP pero aún no tienen puntaje (no gasta créditos repetidos)">
-                                <i data-lucide="shield-check" class="w-4 h-4"></i> {{ isSweepingIPQS ? 'Analizando IPQS...' : 'Analizar IPQS' + (pendingIpqsCount > 0 ? ' (' + pendingIpqsCount + ')' : '') }}
+                            <button @click="analyzeAllPendingIPQS" :disabled="isScanningIpqs" :class="isScanningIpqs ? 'opacity-50 cursor-not-allowed' : 'hover:bg-teal-500'" class="bg-teal-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-lg flex items-center gap-2 shadow-teal-500/20" title="Analiza en IPQualityScore todas las cuentas con IP que aún no tienen puntaje">
+                                <i data-lucide="shield-check" class="w-4 h-4"></i> {{ isScanningIpqs ? 'Analizando IPQS...' : 'Analizar IPQS' }}
                             </button>
                             <button @click="downloadBackup" class="bg-slate-700 hover:bg-slate-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-md flex items-center gap-2" title="Descarga todo el sistema">
                                 <i data-lucide="download" class="w-4 h-4"></i> Respaldo
@@ -191,22 +181,22 @@
                                 <i data-lucide="trash-2" class="w-4 h-4"></i> Eliminar Todas
                             </button>
                         </div>
-                        <div class="relative w-80 flex-shrink-0">
+                        <div class="relative w-96 flex-shrink-0">
                             <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none"><i data-lucide="search" class="w-4 h-4 text-slate-500"></i></div>
                             <input type="text" v-model="accountSearch" placeholder="Buscar cuenta, IP, ISP, Región o VPN..." class="w-full pl-11 pr-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:border-indigo-500 outline-none transition-all shadow-inner text-white">
                         </div>
                     </div>
                     <div class="flex-1 overflow-auto">
-                        <table class="w-full text-left border-collapse table-fixed min-w-[1300px]">
+                        <table class="w-full text-left border-collapse table-fixed min-w-[1280px]">
                             <thead class="sticky top-0 z-10 bg-slate-900 shadow-md border-b border-slate-700">
                                 <tr class="text-slate-400 text-[11px] uppercase tracking-widest">
-                                    <th class="p-4 font-bold w-[8%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('name')">Cuenta <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-4 font-bold w-[9%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('name')">Cuenta <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
                                     <th class="p-4 font-bold w-[10%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('fecha')">Fecha <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
                                     <th class="p-4 font-bold w-[15%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('nodeId')">Nodo ID (14) <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-4 font-bold w-[16%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('ip')">IP Pública <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-4 font-bold w-[12%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('county')">Región Local <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-4 font-bold w-[15%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('ip')">IP Pública <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-4 font-bold w-[13%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('county')">Región Local <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
                                     <th class="p-4 font-bold w-[12%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('isp')">ISP <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-4 font-bold w-[13%] text-center cursor-pointer hover:text-cyan-400" @click="toggleAccountSort('ipqsScore')" title="Puntaje de fraude IPQualityScore (0 = limpia, 100 = alto riesgo)">Puntaje IPQS <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-4 font-bold w-[12%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('ipqs')">Puntaje IPQS <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
                                     <th class="p-4 font-bold w-[5%] text-center">Estado</th>
                                     <th class="p-4 font-bold w-[9%] text-center">Acción</th>
                                 </tr>
@@ -237,40 +227,25 @@
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
                                             </button>
 
-                                            <button v-else @click="autoDetectIP(acc)" class="w-7 h-7 flex items-center justify-center rounded bg-amber-500/20 hover:bg-amber-500 text-amber-400 hover:text-white transition-colors border border-amber-500/50" title="Detectar IP Actual, Región Local y Puntaje IPQS">
+                                            <button v-else @click="autoDetectIP(acc)" class="w-7 h-7 flex items-center justify-center rounded bg-amber-500/20 hover:bg-amber-500 text-amber-400 hover:text-white transition-colors border border-amber-500/50" title="Detectar IP Actual y Región Local">
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                                             </button>
                                         </div>
                                     </td>
 
-                                    <td class="p-3 align-middle text-center"><span class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border" :class="acc.county === 'Desconocido' ? 'bg-slate-800 text-slate-500 border-slate-700' : 'bg-purple-900/50 text-purple-300 border-purple-700/50'" :title="acc.county">{{ (acc.county || 'Desconocido').substring(0, 22) }}</span></td>
+                                    <td class="p-3 align-middle text-center"><span class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border" :class="acc.county === 'Desconocido' ? 'bg-slate-800 text-slate-500 border-slate-700' : 'bg-purple-900/50 text-purple-300 border-purple-700/50'" :title="acc.county">{{ (acc.county || 'Desconocido').substring(0, 25) }}</span></td>
 
                                     <td class="p-3 align-middle text-center"><span class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border" :class="acc.isp === 'Desconocido' ? 'bg-slate-800 text-slate-500 border-slate-700' : 'bg-indigo-900/50 text-indigo-300 border-indigo-700/50'" :title="acc.isp">{{ (acc.isp || 'Desconocido').substring(0, 15) }}</span></td>
 
-                                    <!-- COLUMNA: PUNTAJE IPQUALITYSCORE -->
                                     <td class="p-3 align-middle text-center">
-                                        <div v-if="ipqsLoadingMap[acc.uid]" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-900/30 border border-cyan-700/50 text-cyan-300 text-[10px] font-black animate-pulse">
-                                            Analizando...
-                                        </div>
-                                        <div v-else-if="acc.ipqs && acc.ipqs.score !== null && acc.ipqs.score !== undefined" class="flex flex-col items-center justify-center gap-1">
-                                            <div class="flex items-center justify-center gap-1.5">
-                                                <span :class="getIpqsBadgeClass(acc.ipqs.score)" class="px-2.5 py-0.5 rounded-full text-xs font-black border font-mono cursor-help" :title="getIpqsTooltip(acc.ipqs)">
-                                                    {{ acc.ipqs.score }}<span class="text-[9px] opacity-70">/100</span>
-                                                </span>
-                                                <button @click="fetchSingleIPQS(acc, true)" class="w-6 h-6 inline-flex items-center justify-center rounded-md bg-slate-700/80 hover:bg-cyan-600 text-slate-300 hover:text-white transition-colors" title="Re-analizar esta IP en IPQualityScore (consume 1 consulta)">
-                                                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
-                                                </button>
-                                            </div>
-                                            <div class="flex flex-wrap items-center justify-center gap-1">
-                                                <span v-for="flag in getIpqsFlags(acc.ipqs)" :key="flag.text" :class="flag.cls" class="px-1.5 py-0.2 rounded text-[9px] font-black uppercase tracking-wider">
-                                                    {{ flag.text }}
-                                                </span>
-                                            </div>
-                                        </div>
-                                        <button v-else-if="isValidIP(acc.ip)" @click="fetchSingleIPQS(acc, true)" class="px-3 py-1 rounded-lg bg-cyan-900/30 hover:bg-cyan-600 text-cyan-300 hover:text-white border border-cyan-700/50 text-[10px] font-black uppercase tracking-wider transition-colors" title="Consultar puntaje de fraude en IPQualityScore">
-                                            Analizar
+                                        <span v-if="!isValidIpForIpqs(acc.ip)" class="text-slate-600 font-bold">-</span>
+                                        <span v-else-if="analyzingIpqsUid === acc.uid" class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-900 text-teal-300 border border-teal-700/60 animate-pulse">Analizando...</span>
+                                        <button v-else-if="acc.ipqs" @click="analyzeAccountIPQS(acc)" class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border transition-opacity hover:opacity-80" :class="(acc.ipqs.label === 'VPN' || acc.ipqs.label === 'PROXY' || acc.ipqs.label === 'TOR' || acc.ipqs.score >= 75) ? 'bg-rose-900/50 text-rose-300 border-rose-700/60' : (acc.ipqs.score >= 40 ? 'bg-amber-900/50 text-amber-300 border-amber-700/60' : 'bg-emerald-900/50 text-emerald-300 border-emerald-700/60')" title="Haz clic para volver a analizar en IPQualityScore">
+                                            {{ acc.ipqs.score }}/100 · {{ acc.ipqs.label }}
                                         </button>
-                                        <span v-else class="text-slate-600 font-bold">-</span>
+                                        <button v-else @click="analyzeAccountIPQS(acc)" class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-teal-900/40 hover:bg-teal-600 text-teal-300 hover:text-white border border-teal-700/60 transition-colors" title="Consultar puntaje de riesgo en IPQualityScore">
+                                            ANALIZAR
+                                        </button>
                                     </td>
 
                                     <td class="p-3 align-middle text-center">
@@ -333,6 +308,7 @@
                                 <input type="text" v-model="poolFilters.nodeId" placeholder="ID de Nodo..." class="w-full bg-transparent py-2 text-sm outline-none font-bold text-white">
                             </div>
 
+                            <!-- LISTA DESPLEGABLE DE ISPs VERIFICADAS (ASN + OPERADORA EXACTA) -->
                             <div class="md:col-span-2 flex items-center bg-slate-900 rounded-lg px-3 border border-indigo-700/60 focus-within:border-indigo-400 transition-colors" title="Solo ISPs residenciales y móviles comprobadas en RIPE NCC / Ofcom (separadas por ASN + nombre exacto)">
                                 <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400 mr-2 shrink-0"></i>
                                 <select v-model="poolFilters.isp" class="w-full bg-slate-900 py-2 text-sm outline-none font-bold text-white cursor-pointer truncate">
@@ -516,7 +492,6 @@
         </main>
 
         <!-- MODALES -->
-        <!-- MODAL AUDITORÍA DE ISPs (ACEPTADAS VS EXCLUIDAS) -->
         <transition name="fade">
             <div v-if="showAuditModal && ispAudit" class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-6">
                 <div class="bg-slate-800 rounded-3xl shadow-2xl w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden border border-slate-700">
@@ -586,7 +561,6 @@
             </div>
         </transition>
 
-        <!-- MODAL ASIGNAR A CUENTA DESDE LA POOL -->
         <transition name="fade">
             <div v-if="showAccountSelectModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-6">
                 <div class="bg-slate-800 rounded-3xl shadow-2xl w-full max-w-4xl max-h-[80vh] flex flex-col overflow-hidden border border-slate-700">

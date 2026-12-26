@@ -5,7 +5,7 @@ const generateUid = () => Date.now().toString(36) + Math.random().toString(36).s
 // Puente propio en Cloudflare Workers:
 // - Ruta "/"          -> Mysterium en tiempo real (GB + residencial + WireGuard)
 // - Ruta "/ipqs?ip=X" -> IPQualityScore (tu API Key vive privada en Cloudflare, nunca en GitHub)
-const CLOUDFLARE_WORKER_URL = 'https://mysterium-puente.jhonfranknavarrosomoza.workers.dev';
+const CLOUDFLARE_WORKER_URL = 'https://script.google.com/macros/s/AKfycbzBGjhPlVYi69zHZpNS55tRzpt84PH_0p4SF8aCPn_5Z4zTMatXLtELwsnDWVRqeP9j/exec';
 
 const STORAGE_KEYS = {
     accounts: 'vpn_nexus_acc',

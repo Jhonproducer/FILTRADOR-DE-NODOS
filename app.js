@@ -13,6 +13,7 @@ const AUTO_NODES_INTERVAL_MS = 10 * 60 * 1000; // 10 minutos exactos para Myster
 const AUTO_IP_TICK_MS = 2 * 60 * 1000;         // Revisa cada 2 minutos si toca vigilar alguna IP limpia
 const IPQS_DAILY_LIMIT = 35;                   // Cuota diaria gratis de IPQS
 const IPQS_AUTO_BUDGET = 25;                   // Tope automático (reserva 10 consultas diarias para uso manual)
+const IPAPI_DAILY_LIMIT = 1000;                // Cuota diaria gratis de ipapi.is (con API Key gratis)
 
 const STORAGE_KEYS = {
     accounts: 'vpn_nexus_acc',
@@ -25,7 +26,8 @@ const STORAGE_KEYS = {
     lastFetch: 'vpn_nexus_last_fetch',
     ispAudit: 'vpn_nexus_isp_audit',
     autoConfig: 'vpn_nexus_auto_cfg',
-    ipqsQuota: 'vpn_nexus_ipqs_quota'
+    ipqsQuota: 'vpn_nexus_ipqs_quota',
+    ipapiQuota: 'vpn_nexus_ipapi_quota'
 };
 
 // Minutos tras los cuales la etiqueta pasa a ámbar para recordarte refrescar en vivo
@@ -163,7 +165,8 @@ const normalizeAccount = (a) => ({
     isp: (a && a.isp) || 'Desconocido',
     county: (a && a.county) || 'Desconocido',
     previousIp: (a && a.previousIp) || null,
-    ipqs: (a && a.ipqs && typeof a.ipqs === 'object') ? a.ipqs : null
+    ipqs: (a && a.ipqs && typeof a.ipqs === 'object') ? a.ipqs : null,
+    ipapi: (a && a.ipapi && typeof a.ipapi === 'object') ? a.ipapi : null
 });
 
 const normalizePoolItem = (n) => {
@@ -193,11 +196,14 @@ createApp({
         const accountSort = ref({ field: null, desc: false });
         const analyzingUid = ref(null);
         const isScanningRisk = ref(false);
+        const analyzingIpapiUid = ref(null);
+        const isScanningIpapi = ref(false);
 
         // Automatización y cuota diaria de IPQS (35/día: 25 auto + 10 manual)
         const autoNodesEnabled = ref(true);
         const autoIpEnabled = ref(true);
         const quotaState = ref({ date: getTodayKey(), used: 0 });
+        const ipapiQuotaState = ref({ date: getTodayKey(), used: 0 });
         const burnedAlerts = ref([]);
 
         const pool = ref([]);
@@ -272,6 +278,9 @@ createApp({
             if (quotaState.value.date !== today) {
                 quotaState.value = { date: today, used: 0 };
             }
+            if (ipapiQuotaState.value.date !== today) {
+                ipapiQuotaState.value = { date: today, used: 0 };
+            }
         };
 
         const incrementDailyQuota = () => {
@@ -279,6 +288,14 @@ createApp({
             quotaState.value = {
                 date: quotaState.value.date,
                 used: quotaState.value.used + 1
+            };
+        };
+
+        const incrementIpapiQuota = () => {
+            syncDailyQuotaDate();
+            ipapiQuotaState.value = {
+                date: ipapiQuotaState.value.date,
+                used: ipapiQuotaState.value.used + 1
             };
         };
 
@@ -304,6 +321,7 @@ createApp({
             const savedAudit = safeParseJSON(STORAGE_KEYS.ispAudit, null);
             const savedAutoCfg = safeParseJSON(STORAGE_KEYS.autoConfig, null);
             const savedQuota = safeParseJSON(STORAGE_KEYS.ipqsQuota, null);
+            const savedIpapiQuota = safeParseJSON(STORAGE_KEYS.ipapiQuota, null);
 
             accounts.value = Array.isArray(savedAcc) ? savedAcc.map(normalizeAccount) : [];
             blacklist.value = Array.isArray(savedBlk)
@@ -330,6 +348,11 @@ createApp({
             } else {
                 quotaState.value = { date: getTodayKey(), used: 0 };
             }
+            if (savedIpapiQuota && savedIpapiQuota.date === getTodayKey() && typeof savedIpapiQuota.used === 'number') {
+                ipapiQuotaState.value = savedIpapiQuota;
+            } else {
+                ipapiQuotaState.value = { date: getTodayKey(), used: 0 };
+            }
         };
 
         // Watchers independientes con debounce
@@ -349,6 +372,7 @@ createApp({
             }), 50);
         });
         watch(quotaState, () => scheduleSave(STORAGE_KEYS.ipqsQuota, () => quotaState.value, 50), { deep: true });
+        watch(ipapiQuotaState, () => scheduleSave(STORAGE_KEYS.ipapiQuota, () => ipapiQuotaState.value, 50), { deep: true });
 
         // --- ANÁLISIS DE RIESGO IPQUALITYSCORE (VÍA GOOGLE APPS SCRIPT) ---
         const isValidIpForRisk = (ip) => {
@@ -509,6 +533,124 @@ createApp({
             showStatus(`✓ IPQS completado: ${okCount}/${lote.length} cuentas analizadas.`, 4500);
         };
 
+        // --- ANÁLISIS DE RIESGO IPAPI.IS (VÍA GOOGLE APPS SCRIPT · 1,000/DÍA GRATIS) ---
+        const analyzeAccountIpapi = async (acc, silent = false) => {
+            if (!acc || !isValidIpForRisk(acc.ip)) return false;
+            syncDailyQuotaDate();
+            if (ipapiQuotaState.value.used >= IPAPI_DAILY_LIMIT) {
+                if (!silent) alert('⚠️ Alcanzaste el límite diario de 1,000 consultas en ipapi.is. Se reinicia mañana.');
+                return false;
+            }
+
+            const ipClean = acc.ip.trim();
+            analyzingIpapiUid.value = acc.uid;
+
+            try {
+                const res = await fetch(`${IPQS_PROXY_URL}?service=ipapi&ip=${encodeURIComponent(ipClean)}`, {
+                    method: 'GET',
+                    redirect: 'follow'
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+
+                if (!data || data.error) {
+                    throw new Error((data && data.error) || 'Respuesta inválida de ipapi.is');
+                }
+                if (typeof data.is_proxy === 'undefined' && typeof data.is_vpn === 'undefined') {
+                    throw new Error('Falta tu API Key gratis de ipapi.is en Google Apps Script (sin clave no devuelve is_proxy ni is_vpn).');
+                }
+
+                incrementIpapiQuota();
+
+                const isTor = Boolean(data.is_tor);
+                const isVpn = Boolean(data.is_vpn);
+                const isProxy = Boolean(data.is_proxy);
+                const isDatacenter = Boolean(data.is_datacenter);
+                const isAbuser = Boolean(data.is_abuser);
+                const isMobile = Boolean(data.is_mobile);
+                const companyType = (data.company && data.company.type) || (data.asn && data.asn.type) || 'isp';
+                const abuserScore = (data.company && data.company.abuser_score) || (data.asn && data.asn.abuser_score) || '';
+                const vpnService = (data.vpn && data.vpn.service) || '';
+
+                let label = 'LIMPIA';
+                let level = 'clean';
+                if (isTor) { label = 'TOR'; level = 'danger'; }
+                else if (isVpn) { label = vpnService ? `VPN (${vpnService})` : 'VPN'; level = 'danger'; }
+                else if (isProxy) { label = 'PROXY'; level = 'danger'; }
+                else if (isDatacenter) { label = 'DATACENTER'; level = 'danger'; }
+                else if (isAbuser) { label = 'ABUSER'; level = 'danger'; }
+                else if (/\b(high|very high)\b/i.test(abuserScore)) { label = 'RIESGO ALTO'; level = 'danger'; }
+                else if (/\belevated\b/i.test(abuserScore)) { label = 'ELEVADO'; level = 'warn'; }
+
+                acc.ipapi = {
+                    label,
+                    level,
+                    isTor,
+                    isVpn,
+                    isProxy,
+                    isDatacenter,
+                    isAbuser,
+                    isMobile,
+                    companyType,
+                    abuserScore,
+                    vpnService,
+                    checkedAt: Date.now()
+                };
+
+                if (!silent) {
+                    showStatus(`ipapi.is ${acc.name}: ${label}${abuserScore ? ' · ' + abuserScore : ''}`, 3500);
+                }
+                return true;
+            } catch (err) {
+                if (!silent) {
+                    alert(`🚫 Error consultando ipapi.is para ${ipClean}:\n\n${err.message}`);
+                } else {
+                    console.warn('Error consultando ipapi.is:', err);
+                }
+                return false;
+            } finally {
+                if (analyzingIpapiUid.value === acc.uid) analyzingIpapiUid.value = null;
+            }
+        };
+
+        const analyzeAllPendingIpapi = async () => {
+            if (isScanningIpapi.value) return;
+            const pendientes = accounts.value.filter(a => isValidIpForRisk(a.ip) && !a.ipapi);
+            if (pendientes.length === 0) {
+                showStatus('Todas las cuentas con IP ya tienen resultado de ipapi.is (0 créditos gastados).', 3500);
+                return;
+            }
+
+            syncDailyQuotaDate();
+            const disponibles = Math.max(0, IPAPI_DAILY_LIMIT - ipapiQuotaState.value.used);
+            if (disponibles === 0) {
+                alert('⚠️ Ya alcanzaste el límite diario de 1,000 consultas en ipapi.is. Se reinicia mañana.');
+                return;
+            }
+
+            isScanningIpapi.value = true;
+            let okCount = 0;
+            const lote = pendientes.slice(0, disponibles);
+            showStatus(`Analizando ipapi.is (0/${lote.length})...`, 0);
+
+            for (let i = 0; i < lote.length; i++) {
+                syncDailyQuotaDate();
+                if (ipapiQuotaState.value.used >= IPAPI_DAILY_LIMIT) {
+                    showStatus(`Tope diario ipapi.is alcanzado (${ipapiQuotaState.value.used}/${IPAPI_DAILY_LIMIT}).`, 4500);
+                    break;
+                }
+                const acc = lote[i];
+                showStatus(`Analizando ipapi.is (${i + 1}/${lote.length}): ${acc.name}...`, 0);
+                const ok = await analyzeAccountIpapi(acc, true);
+                if (ok) okCount++;
+                await new Promise(r => setTimeout(r, 350));
+            }
+
+            isScanningIpapi.value = false;
+            showStatus(`✓ ipapi.is completado: ${okCount}/${lote.length} cuentas analizadas.`, 4500);
+        };
+
+
         // Disparador automático ahorrador de IPQS:
         // 1. Se detiene al llegar a 25/día (reserva 10 diarias para tus pruebas manuales).
         // 2. Ignora las IPs ya quemadas (100/100 PROXY o >=75) y las pendientes sin estrenar.
@@ -584,7 +726,8 @@ createApp({
                         isp: 'Desconocido',
                         county: 'Desconocido',
                         previousIp: null,
-                        ipqs: null
+                        ipqs: null,
+                        ipapi: null
                     });
                 }
             });
@@ -743,6 +886,7 @@ createApp({
                 acc.previousIp = acc.ip;
                 acc.ip = data.ip;
                 acc.ipqs = null;
+            acc.ipapi = null;
 
                 await fetchSingleISP(acc);
 
@@ -764,6 +908,7 @@ createApp({
                 acc.ip = acc.previousIp;
                 acc.previousIp = null;
                 acc.ipqs = null;
+            acc.ipapi = null;
                 showStatus('¡Se restauró la IP anterior por seguridad!');
                 await fetchSingleISP(acc);
                 updateCharts();
@@ -773,6 +918,7 @@ createApp({
         const manualIPCheck = async (acc) => {
             if (acc.ip && acc.ip.includes('.')) {
                 acc.ipqs = null;
+            acc.ipapi = null;
                 if (hasCollision(acc)) {
                     alert(`🚨 ¡ALERTA DE COLISIÓN!\nLa IP ${acc.ip} choca con otra cuenta activa.`);
                 }
@@ -793,7 +939,8 @@ createApp({
                 isp: 'Desconocido',
                 county: 'Desconocido',
                 previousIp: null,
-                ipqs: null
+                ipqs: null,
+                ipapi: null
             });
             reinitIcons();
         };
@@ -828,6 +975,7 @@ createApp({
             acc.county = 'Desconocido';
             acc.previousIp = null;
             acc.ipqs = null;
+            acc.ipapi = null;
             burnedAlerts.value = burnedAlerts.value.filter(b => b.uid !== uid);
             updateCharts();
         };
@@ -871,7 +1019,8 @@ createApp({
                     (a.ip || '').toLowerCase().includes(s) ||
                     (a.isp || '').toLowerCase().includes(s) ||
                     (a.county || '').toLowerCase().includes(s) ||
-                    ((a.ipqs && a.ipqs.label) || '').toLowerCase().includes(s)
+                    ((a.ipqs && a.ipqs.label) || '').toLowerCase().includes(s) ||
+                    ((a.ipapi && a.ipapi.label) || '').toLowerCase().includes(s)
                 );
             }
             if (accountSort.value.field) {
@@ -880,6 +1029,12 @@ createApp({
                         const scoreA = a.ipqs ? Number(a.ipqs.score) : -1;
                         const scoreB = b.ipqs ? Number(b.ipqs.score) : -1;
                         return accountSort.value.desc ? scoreB - scoreA : scoreA - scoreB;
+                    }
+                    if (accountSort.value.field === 'ipapi') {
+                        const rank = (x) => !x ? -1 : x.level === 'danger' ? 3 : x.level === 'warn' ? 2 : 1;
+                        const rA = rank(a.ipapi);
+                        const rB = rank(b.ipapi);
+                        return accountSort.value.desc ? rB - rA : rA - rB;
                     }
                     const valA = (a[accountSort.value.field] || '').toLowerCase();
                     const valB = (b[accountSort.value.field] || '').toLowerCase();
@@ -1141,6 +1296,7 @@ createApp({
             acc.county = 'Desconocido';
             acc.previousIp = null;
             acc.ipqs = null;
+            acc.ipapi = null;
             showAccountSelectModal.value = false;
             showStatus(`Nodo asignado con éxito a ${acc.name}`);
 
@@ -1501,6 +1657,7 @@ createApp({
             ispAudit, showAuditModal, openAuditModal,
             processedAccounts, accountSearch, accountSort, toggleAccountSort,
             analyzingUid, isScanningRisk, isValidIpForRisk, isIpqsBurned, analyzeAccountRisk, analyzeAllPendingRisk,
+            analyzingIpapiUid, isScanningIpapi, analyzeAccountIpapi, analyzeAllPendingIpapi, ipapiQuotaState, IPAPI_DAILY_LIMIT,
             autoNodesEnabled, autoIpEnabled, toggleAutoNodes, toggleAutoIp,
             quotaState, IPQS_DAILY_LIMIT, IPQS_AUTO_BUDGET, dynamicIpCooldownMinutes, monitoredCleanAccounts, burnedAlerts, dismissBurnedAlerts,
             showBulkLoadModal, bulkLoadText, bulkReplaceExisting, processBulkLoad, fetchSingleISP, forceEnrichmentSweep,

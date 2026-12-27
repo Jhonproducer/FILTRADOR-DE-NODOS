@@ -5,14 +5,14 @@ const generateUid = () => Date.now().toString(36) + Math.random().toString(36).s
 // Puente propio en Cloudflare Workers: consulta Mysterium en tiempo real (GB + residencial + WireGuard) sin CORS
 const CLOUDFLARE_WORKER_URL = 'https://mysterium-puente.jhonfranknavarrosomoza.workers.dev/';
 
-// Puente propio en Google Apps Script: consulta ProxyCheck.io (1,000/día gratis) sin bloqueos CORS
-const PROXYCHECK_PROXY_URL = 'https://script.google.com/macros/s/AKfycbzBGjhPlVYi69zHZpNS55tRzpt84PH_0p4SF8aCPn_5Z4zTMatXLtELwsnDWVRqeP9j/exec';
+// Puente propio en Google Apps Script: consulta IPQualityScore (IPQS) sin bloqueos CORS
+const IPQS_PROXY_URL = 'https://script.google.com/macros/s/AKfycbzBGjhPlVYi69zHZpNS55tRzpt84PH_0p4SF8aCPn_5Z4zTMatXLtELwsnDWVRqeP9j/exec';
 
-// Configuración de automatización y cuota diaria de ProxyCheck.io
+// Configuración de automatización y cuota diaria de IPQualityScore (Plan Gratis: 35/día)
 const AUTO_NODES_INTERVAL_MS = 10 * 60 * 1000; // 10 minutos exactos para Mysterium
-const AUTO_IP_TICK_MS = 2 * 60 * 1000;         // Revisa cada 2 minutos si toca refrescar alguna IP
-const PROXYCHECK_DAILY_LIMIT = 1000;           // Cuota diaria gratis de ProxyCheck.io
-const PROXYCHECK_AUTO_BUDGET = 900;            // Tope automático (reserva 100 consultas para uso manual)
+const AUTO_IP_TICK_MS = 2 * 60 * 1000;         // Revisa cada 2 minutos si toca vigilar alguna IP limpia
+const IPQS_DAILY_LIMIT = 35;                   // Cuota diaria gratis de IPQS
+const IPQS_AUTO_BUDGET = 25;                   // Tope automático (reserva 10 consultas diarias para uso manual)
 
 const STORAGE_KEYS = {
     accounts: 'vpn_nexus_acc',
@@ -25,7 +25,7 @@ const STORAGE_KEYS = {
     lastFetch: 'vpn_nexus_last_fetch',
     ispAudit: 'vpn_nexus_isp_audit',
     autoConfig: 'vpn_nexus_auto_cfg',
-    proxyCheckQuota: 'vpn_nexus_pc_quota'
+    ipqsQuota: 'vpn_nexus_ipqs_quota'
 };
 
 // Minutos tras los cuales la etiqueta pasa a ámbar para recordarte refrescar en vivo
@@ -163,7 +163,7 @@ const normalizeAccount = (a) => ({
     isp: (a && a.isp) || 'Desconocido',
     county: (a && a.county) || 'Desconocido',
     previousIp: (a && a.previousIp) || null,
-    proxyCheck: (a && a.proxyCheck && typeof a.proxyCheck === 'object') ? a.proxyCheck : null
+    ipqs: (a && a.ipqs && typeof a.ipqs === 'object') ? a.ipqs : null
 });
 
 const normalizePoolItem = (n) => {
@@ -194,7 +194,7 @@ createApp({
         const analyzingUid = ref(null);
         const isScanningRisk = ref(false);
 
-        // Automatización y cuota diaria de ProxyCheck.io
+        // Automatización y cuota diaria de IPQS (35/día: 25 auto + 10 manual)
         const autoNodesEnabled = ref(true);
         const autoIpEnabled = ref(true);
         const quotaState = ref({ date: getTodayKey(), used: 0 });
@@ -303,7 +303,7 @@ createApp({
             const savedLastFetch = safeParseJSON(STORAGE_KEYS.lastFetch, null);
             const savedAudit = safeParseJSON(STORAGE_KEYS.ispAudit, null);
             const savedAutoCfg = safeParseJSON(STORAGE_KEYS.autoConfig, null);
-            const savedQuota = safeParseJSON(STORAGE_KEYS.proxyCheckQuota, null);
+            const savedQuota = safeParseJSON(STORAGE_KEYS.ipqsQuota, null);
 
             accounts.value = Array.isArray(savedAcc) ? savedAcc.map(normalizeAccount) : [];
             blacklist.value = Array.isArray(savedBlk)
@@ -348,20 +348,35 @@ createApp({
                 ip: autoIpEnabled.value
             }), 50);
         });
-        watch(quotaState, () => scheduleSave(STORAGE_KEYS.proxyCheckQuota, () => quotaState.value, 50), { deep: true });
+        watch(quotaState, () => scheduleSave(STORAGE_KEYS.ipqsQuota, () => quotaState.value, 50), { deep: true });
 
-        // --- ANÁLISIS DE RIESGO PROXYCHECK.IO (VÍA GOOGLE APPS SCRIPT) ---
+        // --- ANÁLISIS DE RIESGO IPQUALITYSCORE (VÍA GOOGLE APPS SCRIPT) ---
         const isValidIpForRisk = (ip) => {
             const clean = (ip || '').trim();
             return Boolean(clean && clean !== '0.0.0.0' && clean !== 'Pendiente' && clean.includes('.'));
         };
 
-        // Matemática en 24h: reparte el presupuesto automático (900/día) entre todas las IPs activas
-        // para no pasarse jamás de la cuota diaria de 1,000 aunque tengas muchas cuentas.
+        const isIpqsBurned = (ipqsObj) => {
+            if (!ipqsObj) return false;
+            return (
+                ipqsObj.label === 'VPN' ||
+                ipqsObj.label === 'PROXY' ||
+                ipqsObj.label === 'TOR' ||
+                Number(ipqsObj.score || 0) >= 75
+            );
+        };
+
+        // Solo vigila en automático las cuentas que YA tienen puntaje y NO están quemadas (<75 y sin PROXY/VPN/TOR)
+        const monitoredCleanAccounts = computed(() =>
+            accounts.value.filter(a => isValidIpForRisk(a.ip) && a.ipqs && !isIpqsBurned(a.ipqs))
+        );
+
+        // Matemática en 24h: reparte el tope automático (25/día) solo entre las IPs limpias vigiladas
+        // para no tocar jamás las 10 consultas reservadas para uso manual.
         const dynamicIpCooldownMinutes = computed(() => {
-            const activeCount = Math.max(1, accounts.value.filter(a => isValidIpForRisk(a.ip)).length);
-            const minsPerIp = Math.ceil((activeCount * 1440) / PROXYCHECK_AUTO_BUDGET);
-            return Math.max(30, minsPerIp);
+            const count = Math.max(1, monitoredCleanAccounts.value.length);
+            const minsPerIp = Math.ceil((count * 1440) / IPQS_AUTO_BUDGET);
+            return Math.max(60, minsPerIp);
         });
 
         const dismissBurnedAlerts = () => {
@@ -371,54 +386,54 @@ createApp({
         const analyzeAccountRisk = async (acc, silent = false) => {
             if (!acc || !isValidIpForRisk(acc.ip)) return false;
             syncDailyQuotaDate();
-            if (quotaState.value.used >= PROXYCHECK_DAILY_LIMIT) {
-                if (!silent) alert('⚠️ Alcanzaste el límite diario de 1,000 consultas en ProxyCheck.io. Se reinicia mañana.');
+            if (quotaState.value.used >= IPQS_DAILY_LIMIT) {
+                if (!silent) alert('⚠️ Alcanzaste el límite diario de 35 consultas en IPQualityScore. Se reinicia mañana.');
                 return false;
             }
 
             const ipClean = acc.ip.trim();
-            const prevState = acc.proxyCheck ? { ...acc.proxyCheck } : null;
+            const prevState = acc.ipqs ? { ...acc.ipqs } : null;
             analyzingUid.value = acc.uid;
 
             try {
-                const res = await fetch(`${PROXYCHECK_PROXY_URL}?ip=${encodeURIComponent(ipClean)}`, {
+                const res = await fetch(`${IPQS_PROXY_URL}?ip=${encodeURIComponent(ipClean)}`, {
                     method: 'GET',
                     redirect: 'follow'
                 });
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const data = await res.json();
 
-                if (!data || (data.status !== 'ok' && data.status !== 'warning')) {
-                    throw new Error((data && data.message) || 'Respuesta inválida de ProxyCheck.io');
-                }
-
-                const info = data[ipClean];
-                if (!info) {
-                    throw new Error('ProxyCheck.io no devolvió datos para esta IP');
+                if (!data || data.success === false) {
+                    throw new Error((data && (data.message || data.error)) || 'Respuesta inválida de IPQualityScore');
                 }
 
                 incrementDailyQuota();
 
-                const score = Number(info.risk || 0);
-                const isProxy = String(info.proxy || '').toLowerCase() === 'yes';
-                const rawType = String(info.type || '').trim();
-                const upperType = rawType.toUpperCase();
+                const score = Number(data.fraud_score || 0);
+                const isTor = Boolean(data.tor || data.active_tor);
+                const isVpn = Boolean(data.vpn || data.active_vpn);
+                const isProxy = Boolean(data.proxy);
+                const recentAbuse = Boolean(data.recent_abuse);
+                const botStatus = Boolean(data.bot_status);
 
                 let label = 'LIMPIA';
-                if (upperType.includes('TOR')) label = 'TOR';
-                else if (upperType.includes('VPN')) label = 'VPN';
+                if (isTor) label = 'TOR';
+                else if (isVpn) label = 'VPN';
                 else if (isProxy) label = 'PROXY';
                 else if (score >= 75) label = 'RIESGO';
                 else if (score >= 40) label = 'MEDIA';
 
                 const isBurnedNow = label === 'VPN' || label === 'PROXY' || label === 'TOR' || score >= 75;
-                const wasCleanBefore = prevState && prevState.label === 'LIMPIA';
+                const wasCleanBefore = prevState && !isIpqsBurned(prevState);
 
-                acc.proxyCheck = {
+                acc.ipqs = {
                     score,
                     label,
                     proxy: isProxy,
-                    type: rawType || 'Residencial',
+                    vpn: isVpn,
+                    tor: isTor,
+                    recentAbuse,
+                    botStatus,
                     checkedAt: Date.now()
                 };
 
@@ -436,14 +451,14 @@ createApp({
                     }
                     showStatus(`🚨 ALERTA: ${acc.name} (${ipClean}) pasó a ${score}/100 · ${label}`, 7000);
                 } else if (!silent) {
-                    showStatus(`ProxyCheck ${acc.name}: ${score}/100 (${label})`, 3500);
+                    showStatus(`IPQS ${acc.name}: ${score}/100 (${label})`, 3500);
                 }
                 return true;
             } catch (err) {
                 if (!silent) {
-                    alert(`🚫 Error consultando ProxyCheck.io para ${ipClean}:\n\n${err.message}`);
+                    alert(`🚫 Error consultando IPQualityScore para ${ipClean}:\n\n${err.message}`);
                 } else {
-                    console.warn('Error en auto-chequeo ProxyCheck:', err);
+                    console.warn('Error en auto-chequeo IPQS:', err);
                 }
                 return false;
             } finally {
@@ -451,56 +466,71 @@ createApp({
             }
         };
 
+        // Botón manual: solo analiza cuentas con IP que aún NO tienen puntaje IPQS (no gasta en repetidas)
         const analyzeAllPendingRisk = async () => {
             if (isScanningRisk.value) return;
-            const pendientes = accounts.value.filter(a => isValidIpForRisk(a.ip) && !a.proxyCheck);
+            const pendientes = accounts.value.filter(a => isValidIpForRisk(a.ip) && !a.ipqs);
             if (pendientes.length === 0) {
-                showStatus('Todas las cuentas con IP ya tienen puntaje ProxyCheck.', 3500);
+                showStatus('Todas las cuentas con IP ya tienen puntaje IPQS (0 créditos gastados).', 3500);
                 return;
+            }
+
+            syncDailyQuotaDate();
+            const disponibles = Math.max(0, IPQS_DAILY_LIMIT - quotaState.value.used);
+            if (disponibles === 0) {
+                alert('⚠️ Ya alcanzaste el límite diario de 35 consultas en IPQualityScore. Se reinicia mañana.');
+                return;
+            }
+
+            if (pendientes.length > disponibles) {
+                const seguir = confirm(`Hay ${pendientes.length} cuentas sin analizar, pero te quedan ${disponibles} créditos hoy.\n\n¿Analizar las primeras ${disponibles} ahora?`);
+                if (!seguir) return;
             }
 
             isScanningRisk.value = true;
             let okCount = 0;
-            showStatus(`Analizando ProxyCheck (0/${pendientes.length})...`, 0);
+            const lote = pendientes.slice(0, disponibles);
+            showStatus(`Analizando IPQS (0/${lote.length})...`, 0);
 
-            for (let i = 0; i < pendientes.length; i++) {
+            for (let i = 0; i < lote.length; i++) {
                 syncDailyQuotaDate();
-                if (quotaState.value.used >= PROXYCHECK_DAILY_LIMIT) {
-                    showStatus(`Tope diario alcanzado (${quotaState.value.used}/${PROXYCHECK_DAILY_LIMIT}).`, 4500);
+                if (quotaState.value.used >= IPQS_DAILY_LIMIT) {
+                    showStatus(`Tope diario alcanzado (${quotaState.value.used}/${IPQS_DAILY_LIMIT}).`, 4500);
                     break;
                 }
-                const acc = pendientes[i];
-                showStatus(`Analizando ProxyCheck (${i + 1}/${pendientes.length}): ${acc.name}...`, 0);
+                const acc = lote[i];
+                showStatus(`Analizando IPQS (${i + 1}/${lote.length}): ${acc.name}...`, 0);
                 const ok = await analyzeAccountRisk(acc, true);
                 if (ok) okCount++;
-                await new Promise(r => setTimeout(r, 400));
+                await new Promise(r => setTimeout(r, 450));
             }
 
             isScanningRisk.value = false;
-            showStatus(`✓ ProxyCheck completado: ${okCount}/${pendientes.length} cuentas analizadas.`, 4500);
+            showStatus(`✓ IPQS completado: ${okCount}/${lote.length} cuentas analizadas.`, 4500);
         };
 
-        // Disparador automático de ProxyCheck.io: respeta cuota diaria y ritmo matemático en 24h
+        // Disparador automático ahorrador de IPQS:
+        // 1. Se detiene al llegar a 25/día (reserva 10 diarias para tus pruebas manuales).
+        // 2. Ignora las IPs ya quemadas (100/100 PROXY o >=75) y las pendientes sin estrenar.
+        // 3. Vigila únicamente tus IPs limpias/medias respetando el ritmo matemático en 24h.
         const runAutoIpTick = async () => {
             if (!autoIpEnabled.value || isScanningRisk.value || analyzingUid.value) return;
             syncDailyQuotaDate();
-            if (quotaState.value.used >= PROXYCHECK_AUTO_BUDGET) return;
+            if (quotaState.value.used >= IPQS_AUTO_BUDGET) return;
 
             const now = Date.now();
             const cooldownMs = dynamicIpCooldownMinutes.value * 60 * 1000;
 
-            const candidatos = accounts.value
-                .filter(a => isValidIpForRisk(a.ip))
-                .map(a => {
-                    const lastChecked = a.proxyCheck && a.proxyCheck.checkedAt ? Number(a.proxyCheck.checkedAt) : 0;
-                    return { acc: a, lastChecked, isPending: !a.proxyCheck };
-                })
-                .filter(item => item.isPending || (now - item.lastChecked) >= cooldownMs)
+            const candidatos = monitoredCleanAccounts.value
+                .map(a => ({
+                    acc: a,
+                    lastChecked: a.ipqs && a.ipqs.checkedAt ? Number(a.ipqs.checkedAt) : 0
+                }))
+                .filter(item => (now - item.lastChecked) >= cooldownMs)
                 .sort((a, b) => a.lastChecked - b.lastChecked);
 
             if (candidatos.length === 0) return;
 
-            // Revisa 1 cuenta por tick para distribuir suavemente durante las 24h sin saturar
             await analyzeAccountRisk(candidatos[0].acc, true);
         };
 
@@ -512,8 +542,8 @@ createApp({
         const toggleAutoIp = () => {
             autoIpEnabled.value = !autoIpEnabled.value;
             showStatus(autoIpEnabled.value
-                ? `Auto-ProxyCheck activado (cada ~${dynamicIpCooldownMinutes.value} min/IP · tope ${PROXYCHECK_AUTO_BUDGET}/día).`
-                : 'Auto-ProxyCheck pausado.'
+                ? `Auto-IPQS activado (solo limpias · cada ~${dynamicIpCooldownMinutes.value} min/IP · tope ${IPQS_AUTO_BUDGET}/día).`
+                : 'Auto-IPQS pausado.'
             );
         };
 
@@ -554,7 +584,7 @@ createApp({
                         isp: 'Desconocido',
                         county: 'Desconocido',
                         previousIp: null,
-                        proxyCheck: null
+                        ipqs: null
                     });
                 }
             });
@@ -712,7 +742,7 @@ createApp({
 
                 acc.previousIp = acc.ip;
                 acc.ip = data.ip;
-                acc.proxyCheck = null;
+                acc.ipqs = null;
 
                 await fetchSingleISP(acc);
 
@@ -733,7 +763,7 @@ createApp({
             if (acc.previousIp) {
                 acc.ip = acc.previousIp;
                 acc.previousIp = null;
-                acc.proxyCheck = null;
+                acc.ipqs = null;
                 showStatus('¡Se restauró la IP anterior por seguridad!');
                 await fetchSingleISP(acc);
                 updateCharts();
@@ -742,7 +772,7 @@ createApp({
 
         const manualIPCheck = async (acc) => {
             if (acc.ip && acc.ip.includes('.')) {
-                acc.proxyCheck = null;
+                acc.ipqs = null;
                 if (hasCollision(acc)) {
                     alert(`🚨 ¡ALERTA DE COLISIÓN!\nLa IP ${acc.ip} choca con otra cuenta activa.`);
                 }
@@ -763,7 +793,7 @@ createApp({
                 isp: 'Desconocido',
                 county: 'Desconocido',
                 previousIp: null,
-                proxyCheck: null
+                ipqs: null
             });
             reinitIcons();
         };
@@ -797,7 +827,7 @@ createApp({
             acc.isp = 'Desconocido';
             acc.county = 'Desconocido';
             acc.previousIp = null;
-            acc.proxyCheck = null;
+            acc.ipqs = null;
             burnedAlerts.value = burnedAlerts.value.filter(b => b.uid !== uid);
             updateCharts();
         };
@@ -841,14 +871,14 @@ createApp({
                     (a.ip || '').toLowerCase().includes(s) ||
                     (a.isp || '').toLowerCase().includes(s) ||
                     (a.county || '').toLowerCase().includes(s) ||
-                    ((a.proxyCheck && a.proxyCheck.label) || '').toLowerCase().includes(s)
+                    ((a.ipqs && a.ipqs.label) || '').toLowerCase().includes(s)
                 );
             }
             if (accountSort.value.field) {
                 result = [...result].sort((a, b) => {
-                    if (accountSort.value.field === 'proxyCheck') {
-                        const scoreA = a.proxyCheck ? Number(a.proxyCheck.score) : -1;
-                        const scoreB = b.proxyCheck ? Number(b.proxyCheck.score) : -1;
+                    if (accountSort.value.field === 'ipqs') {
+                        const scoreA = a.ipqs ? Number(a.ipqs.score) : -1;
+                        const scoreB = b.ipqs ? Number(b.ipqs.score) : -1;
                         return accountSort.value.desc ? scoreB - scoreA : scoreA - scoreB;
                     }
                     const valA = (a[accountSort.value.field] || '').toLowerCase();
@@ -1110,7 +1140,7 @@ createApp({
             acc.isp = 'Desconocido';
             acc.county = 'Desconocido';
             acc.previousIp = null;
-            acc.proxyCheck = null;
+            acc.ipqs = null;
             showAccountSelectModal.value = false;
             showStatus(`Nodo asignado con éxito a ${acc.name}`);
 
@@ -1445,7 +1475,7 @@ createApp({
                 }
             }, AUTO_NODES_INTERVAL_MS);
 
-            // Disparador automático de ProxyCheck.io distribuido en 24h sin gastar la cuota
+            // Disparador automático ahorrador de IPQS (solo IPs limpias, tope 25/día)
             ipAutoTimer = setInterval(() => {
                 runAutoIpTick();
             }, AUTO_IP_TICK_MS);
@@ -1470,9 +1500,9 @@ createApp({
             totalPoolCount, top5PoolCount, fixedPoolCount, mobilePoolCount, availableIspOptions,
             ispAudit, showAuditModal, openAuditModal,
             processedAccounts, accountSearch, accountSort, toggleAccountSort,
-            analyzingUid, isScanningRisk, isValidIpForRisk, analyzeAccountRisk, analyzeAllPendingRisk,
+            analyzingUid, isScanningRisk, isValidIpForRisk, isIpqsBurned, analyzeAccountRisk, analyzeAllPendingRisk,
             autoNodesEnabled, autoIpEnabled, toggleAutoNodes, toggleAutoIp,
-            quotaState, PROXYCHECK_DAILY_LIMIT, dynamicIpCooldownMinutes, burnedAlerts, dismissBurnedAlerts,
+            quotaState, IPQS_DAILY_LIMIT, IPQS_AUTO_BUDGET, dynamicIpCooldownMinutes, monitoredCleanAccounts, burnedAlerts, dismissBurnedAlerts,
             showBulkLoadModal, bulkLoadText, bulkReplaceExisting, processBulkLoad, fetchSingleISP, forceEnrichmentSweep,
             ispStats, autoDetectIP, manualIPCheck, undoIp,
             showAccountSelectModal, nodeToAssign, nodeToAssignCity, openAccountSelectModal, confirmAssign,

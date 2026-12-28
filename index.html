@@ -37,7 +37,7 @@
                         </svg>
                     </div>
                     <h1 class="text-2xl font-black tracking-widest text-white">ALIENS<span class="text-indigo-500">.sys</span></h1>
-                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-2 font-bold">Protocolo v5.3 · Drive + Re-Scan</p>
+                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-2 font-bold">Protocolo v5.4 · IPQS + ipapi.is</p>
                 </div>
 
                 <nav class="flex-1 px-4 py-6 space-y-3">
@@ -78,12 +78,6 @@
                             {{ autoIpEnabled ? 'ON · ' + dynamicIpCooldownMinutes + 'm' : 'OFF' }}
                         </button>
                     </div>
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-400 font-bold" title="Guarda automáticamente en Google Drive (3 versiones rotativas) cuando cambias tus datos">Auto Drive (3v)</span>
-                        <button @click="toggleAutoDrive" :class="autoDriveEnabled ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'" class="px-2.5 py-1 rounded-lg font-black text-[10px] transition-colors">
-                            {{ autoDriveEnabled ? 'ON' : 'OFF' }}
-                        </button>
-                    </div>
                     <div class="pt-1 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
                         <span class="text-slate-500 font-bold" title="25 reservadas para auto-vigilancia + 10 libres para tus clics manuales">IPQS Hoy (25+10):</span>
                         <span class="font-mono font-black" :class="quotaState.used >= IPQS_AUTO_BUDGET ? 'text-rose-400' : 'text-teal-400'">{{ quotaState.used }} / {{ IPQS_DAILY_LIMIT }}</span>
@@ -116,13 +110,7 @@
                         </div>
                     </transition>
 
-                    <button @click="openDriveModal" class="h-10 px-3.5 flex items-center gap-2 rounded-xl bg-slate-800 hover:bg-indigo-600 text-slate-200 hover:text-white border border-slate-700 transition-colors shadow-sm text-xs font-bold" title="Respaldo automático en Google Drive (3 versiones rotativas)">
-                        <span class="w-2 h-2 rounded-full" :class="driveStatus === 'saving' ? 'bg-amber-400 animate-pulse' : driveStatus === 'error' ? 'bg-rose-500' : driveStatus === 'saved' ? 'bg-emerald-400' : 'bg-slate-500'"></span>
-                        <i data-lucide="cloud" class="w-4 h-4"></i>
-                        <span class="hidden sm:inline">{{ driveStatus === 'saving' ? 'Guardando...' : driveStatus === 'error' ? 'Drive Error' : 'Drive (3v)' }}</span>
-                    </button>
-
-                    <button @click="downloadBackup" class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-emerald-600 text-slate-300 hover:text-white border border-slate-700 transition-colors shadow-sm" title="Descargar respaldo completo local (.json)">
+                    <button @click="downloadBackup" class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-emerald-600 text-slate-300 hover:text-white border border-slate-700 transition-colors shadow-sm" title="Descargar respaldo completo (todo el sistema)">
                         <i data-lucide="download" class="w-4 h-4"></i>
                     </button>
 
@@ -713,77 +701,6 @@
                                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Borrar Todas
                             </button>
                         </div>
-                    </div>
-                </div>
-            </div>
-        </transition>
-
-
-        <transition name="fade">
-            <div v-if="showDriveModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-6">
-                <div class="bg-slate-800 rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden border border-indigo-700/40">
-                    <div class="p-6 border-b border-slate-700 flex justify-between items-center bg-slate-900">
-                        <div>
-                            <h3 class="text-xl font-black text-white flex items-center gap-2.5">
-                                <i data-lucide="cloud" class="w-5 h-5 text-indigo-400"></i>
-                                Respaldo en Google Drive (3 Versiones)
-                            </h3>
-                            <p class="text-xs text-slate-400 mt-1">
-                                Carpeta: <span class="font-mono text-indigo-300 font-bold">ALIENS_SYS_BACKUPS</span>
-                                <span v-if="driveLastSaved"> · Último guardado: <strong class="text-emerald-400">{{ formatDriveDate(driveLastSaved) }}</strong></span>
-                            </p>
-                        </div>
-                        <button @click="showDriveModal = false" class="w-10 h-10 bg-slate-800 hover:bg-rose-500 hover:text-white text-slate-400 rounded-xl transition-colors flex items-center justify-center">
-                            <i data-lucide="x" class="w-5 h-5"></i>
-                        </button>
-                    </div>
-
-                    <div class="p-6 bg-slate-900/50 flex flex-col gap-5">
-                        <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-900 p-4 rounded-2xl border border-slate-700">
-                            <div class="flex items-center gap-3">
-                                <span class="text-xs font-bold text-slate-300">Auto-Guardado al editar:</span>
-                                <button @click="toggleAutoDrive" :class="autoDriveEnabled ? 'bg-indigo-600 text-white' : 'bg-slate-700 text-slate-400'" class="px-3 py-1 rounded-lg font-black text-xs transition-colors">
-                                    {{ autoDriveEnabled ? 'ACTIVO (ON)' : 'PAUSADO (OFF)' }}
-                                </button>
-                            </div>
-                            <div class="flex items-center gap-2">
-                                <button @click="fetchDriveBackups" :disabled="isLoadingDriveList" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold border border-slate-700 transition-colors flex items-center gap-1.5">
-                                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5" :class="isLoadingDriveList ? 'animate-spin' : ''"></i> Actualizar
-                                </button>
-                                <button @click="saveToDrive(false)" :disabled="driveStatus === 'saving'" :class="driveStatus === 'saving' ? 'opacity-50 cursor-not-allowed' : 'hover:bg-indigo-500'" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black transition-all shadow-md flex items-center gap-1.5">
-                                    <i data-lucide="cloud-upload" class="w-4 h-4"></i> {{ driveStatus === 'saving' ? 'Guardando...' : 'Guardar Ahora' }}
-                                </button>
-                            </div>
-                        </div>
-
-                        <div v-if="isLoadingDriveList" class="py-10 text-center text-slate-400 text-sm font-bold animate-pulse">
-                            Consultando archivos en tu Google Drive...
-                        </div>
-
-                        <div v-else class="space-y-3">
-                            <div v-for="slot in [1, 2, 3]" :key="slot" class="bg-slate-900 border rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4" :class="getDriveSlot(slot) ? 'border-slate-700' : 'border-slate-800 opacity-60'">
-                                <div class="flex items-center gap-3.5">
-                                    <span class="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border"
-                                          :class="slot === 1 ? 'bg-emerald-900/40 text-emerald-300 border-emerald-700/50' : slot === 2 ? 'bg-indigo-900/40 text-indigo-300 border-indigo-700/50' : 'bg-amber-900/40 text-amber-300 border-amber-700/50'">
-                                        {{ slot === 1 ? '#1 ACTUAL' : slot === 2 ? '#2 ANTERIOR' : '#3 MÁS VIEJA' }}
-                                    </span>
-                                    <div>
-                                        <p class="text-xs font-mono font-bold text-slate-200">{{ slot === 1 ? 'backup_1_actual.json' : slot === 2 ? 'backup_2_anterior.json' : 'backup_3_viejo.json' }}</p>
-                                        <p v-if="getDriveSlot(slot)" class="text-[11px] text-slate-400 mt-0.5">
-                                            {{ formatDriveDate(getDriveSlot(slot).updatedAt) }} · {{ getDriveSlot(slot).sizeKb }} KB
-                                        </p>
-                                        <p v-else class="text-[11px] text-slate-500 mt-0.5 italic">Espacio vacío (se llenará con el próximo cambio)</p>
-                                    </div>
-                                </div>
-                                <button v-if="getDriveSlot(slot)" @click="restoreFromDrive(slot)" :disabled="isRestoringDrive" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-black transition-all shadow-sm flex items-center gap-1.5">
-                                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> {{ isRestoringDrive ? 'Restaurando...' : 'Restaurar' }}
-                                </button>
-                            </div>
-                        </div>
-
-                        <p class="text-[11px] text-slate-500 leading-relaxed border-t border-slate-700/80 pt-3">
-                            Al guardar un cambio nuevo, <strong>#1</strong> pasa a <strong>#2</strong>, <strong>#2</strong> pasa a <strong>#3</strong> y la versión anterior de #3 se reemplaza automáticamente. Solo rota cuando modificas cuentas, cuarentena, verificados o encuestas (espera 8 seg tras tu última edición).
-                        </p>
                     </div>
                 </div>
             </div>

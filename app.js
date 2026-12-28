@@ -14,6 +14,7 @@ const AUTO_IP_TICK_MS = 2 * 60 * 1000;         // Revisa cada 2 minutos si toca 
 const IPQS_DAILY_LIMIT = 35;                   // Cuota diaria gratis de IPQS
 const IPQS_AUTO_BUDGET = 25;                   // Tope automático (reserva 10 consultas diarias para uso manual)
 const IPAPI_DAILY_LIMIT = 1000;                // Cuota diaria gratis de ipapi.is (con API Key gratis)
+const DRIVE_AUTOSAVE_DELAY_MS = 8000;          // Espera 8s tras tu último cambio antes de rotar en Google Drive
 
 const STORAGE_KEYS = {
     accounts: 'vpn_nexus_acc',
@@ -202,9 +203,18 @@ createApp({
         // Automatización y cuota diaria de IPQS (35/día: 25 auto + 10 manual)
         const autoNodesEnabled = ref(true);
         const autoIpEnabled = ref(true);
+        const autoDriveEnabled = ref(true);
         const quotaState = ref({ date: getTodayKey(), used: 0 });
         const ipapiQuotaState = ref({ date: getTodayKey(), used: 0 });
         const burnedAlerts = ref([]);
+
+        // Estado de Auto-Respaldo en Google Drive (3 versiones rotativas)
+        const driveStatus = ref('idle'); // 'idle' | 'saving' | 'saved' | 'error'
+        const driveLastSaved = ref(null);
+        const showDriveModal = ref(false);
+        const driveBackups = ref([]);
+        const isLoadingDriveList = ref(false);
+        const isRestoringDrive = ref(false);
 
         const pool = ref([]);
         const poolFilters = ref({ nodeId: '', isp: '', city: '', minQuality: '' });
@@ -246,6 +256,10 @@ createApp({
         let nodesAutoTimer = null;
         let ipAutoTimer = null;
         let tickTimer = null;
+        let driveAutoTimer = null;
+        let isBootstrapping = true;
+        let isSavingToDrive = false;
+        let lastCoreFingerprint = '';
         const saveTimers = {};
 
         const showStatus = (msg, duration = 3500) => {
@@ -342,6 +356,7 @@ createApp({
             if (savedAutoCfg && typeof savedAutoCfg === 'object') {
                 if (typeof savedAutoCfg.nodes === 'boolean') autoNodesEnabled.value = savedAutoCfg.nodes;
                 if (typeof savedAutoCfg.ip === 'boolean') autoIpEnabled.value = savedAutoCfg.ip;
+                if (typeof savedAutoCfg.drive === 'boolean') autoDriveEnabled.value = savedAutoCfg.drive;
             }
             if (savedQuota && savedQuota.date === getTodayKey() && typeof savedQuota.used === 'number') {
                 quotaState.value = savedQuota;
@@ -365,12 +380,16 @@ createApp({
         watch(encuestasBloqueadas, () => scheduleSave(STORAGE_KEYS.encuestas, () => encuestasBloqueadas.value), { deep: true });
         watch(lastFetchInfo, () => scheduleSave(STORAGE_KEYS.lastFetch, () => lastFetchInfo.value, 50), { deep: true });
         watch(ispAudit, () => scheduleSave(STORAGE_KEYS.ispAudit, () => ispAudit.value, 50), { deep: true });
-        watch([autoNodesEnabled, autoIpEnabled], () => {
+        watch([autoNodesEnabled, autoIpEnabled, autoDriveEnabled], () => {
             scheduleSave(STORAGE_KEYS.autoConfig, () => ({
                 nodes: autoNodesEnabled.value,
-                ip: autoIpEnabled.value
+                ip: autoIpEnabled.value,
+                drive: autoDriveEnabled.value
             }), 50);
         });
+        watch([accounts, blacklist, verificados, encuestasBloqueadas, maxPorCiudad], () => {
+            scheduleDriveAutoBackup();
+        }, { deep: true });
         watch(quotaState, () => scheduleSave(STORAGE_KEYS.ipqsQuota, () => quotaState.value, 50), { deep: true });
         watch(ipapiQuotaState, () => scheduleSave(STORAGE_KEYS.ipapiQuota, () => ipapiQuotaState.value, 50), { deep: true });
 
@@ -490,15 +509,9 @@ createApp({
             }
         };
 
-        // Botón manual: solo analiza cuentas con IP que aún NO tienen puntaje IPQS (no gasta en repetidas)
+        // Botón manual: analiza pendientes primero; si todas ya tienen puntaje, permite re-escanear solo las limpias/medias
         const analyzeAllPendingRisk = async () => {
             if (isScanningRisk.value) return;
-            const pendientes = accounts.value.filter(a => isValidIpForRisk(a.ip) && !a.ipqs);
-            if (pendientes.length === 0) {
-                showStatus('Todas las cuentas con IP ya tienen puntaje IPQS (0 créditos gastados).', 3500);
-                return;
-            }
-
             syncDailyQuotaDate();
             const disponibles = Math.max(0, IPQS_DAILY_LIMIT - quotaState.value.used);
             if (disponibles === 0) {
@@ -506,14 +519,26 @@ createApp({
                 return;
             }
 
-            if (pendientes.length > disponibles) {
-                const seguir = confirm(`Hay ${pendientes.length} cuentas sin analizar, pero te quedan ${disponibles} créditos hoy.\n\n¿Analizar las primeras ${disponibles} ahora?`);
+            let objetivo = accounts.value.filter(a => isValidIpForRisk(a.ip) && !a.ipqs);
+            if (objetivo.length === 0) {
+                const limpias = monitoredCleanAccounts.value;
+                if (limpias.length === 0) {
+                    showStatus('No hay IPs limpias para re-escanear (las quemadas se omiten; haz clic en su etiqueta si quieres revisar una).', 4500);
+                    return;
+                }
+                const reescanear = confirm(`Todas las cuentas ya tienen puntaje IPQS.\n\n¿Volver a re-escanear las ${limpias.length} IP(s) limpias/medias para verificar si alguna subió de riesgo?\n(Se omiten las ya quemadas · Te quedan ${disponibles}/${IPQS_DAILY_LIMIT} créditos hoy)`);
+                if (!reescanear) return;
+                objetivo = limpias;
+            }
+
+            if (objetivo.length > disponibles) {
+                const seguir = confirm(`Se analizarán ${disponibles} de ${objetivo.length} cuentas (son los créditos que te quedan hoy).\n\n¿Continuar?`);
                 if (!seguir) return;
             }
 
             isScanningRisk.value = true;
             let okCount = 0;
-            const lote = pendientes.slice(0, disponibles);
+            const lote = objetivo.slice(0, disponibles);
             showStatus(`Analizando IPQS (0/${lote.length})...`, 0);
 
             for (let i = 0; i < lote.length; i++) {
@@ -543,6 +568,7 @@ createApp({
             }
 
             const ipClean = acc.ip.trim();
+            const prevIpapi = acc.ipapi ? { ...acc.ipapi } : null;
             analyzingIpapiUid.value = acc.uid;
 
             try {
@@ -571,6 +597,7 @@ createApp({
                 const companyType = (data.company && data.company.type) || (data.asn && data.asn.type) || 'isp';
                 const abuserScore = (data.company && data.company.abuser_score) || (data.asn && data.asn.abuser_score) || '';
                 const vpnService = (data.vpn && data.vpn.service) || '';
+                const vpnLastSeen = (data.vpn && data.vpn.last_seen_str) ? String(data.vpn.last_seen_str).slice(0, 10) : '';
 
                 let label = 'LIMPIA';
                 let level = 'clean';
@@ -594,10 +621,24 @@ createApp({
                     companyType,
                     abuserScore,
                     vpnService,
+                    vpnLastSeen,
                     checkedAt: Date.now()
                 };
 
-                if (!silent) {
+                if (prevIpapi && prevIpapi.level !== 'danger' && level === 'danger') {
+                    const alreadyAlerted = burnedAlerts.value.some(b => b.uid === acc.uid && b.ip === ipClean);
+                    if (!alreadyAlerted) {
+                        burnedAlerts.value.unshift({
+                            uid: acc.uid,
+                            name: acc.name || 'Cuenta',
+                            ip: ipClean,
+                            score: 'ipapi',
+                            label,
+                            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                        });
+                    }
+                    showStatus(`🚨 ALERTA ipapi.is: ${acc.name} (${ipClean}) pasó a ${label}`, 6500);
+                } else if (!silent) {
                     showStatus(`ipapi.is ${acc.name}: ${label}${abuserScore ? ' · ' + abuserScore : ''}`, 3500);
                 }
                 return true;
@@ -615,12 +656,6 @@ createApp({
 
         const analyzeAllPendingIpapi = async () => {
             if (isScanningIpapi.value) return;
-            const pendientes = accounts.value.filter(a => isValidIpForRisk(a.ip) && !a.ipapi);
-            if (pendientes.length === 0) {
-                showStatus('Todas las cuentas con IP ya tienen resultado de ipapi.is (0 créditos gastados).', 3500);
-                return;
-            }
-
             syncDailyQuotaDate();
             const disponibles = Math.max(0, IPAPI_DAILY_LIMIT - ipapiQuotaState.value.used);
             if (disponibles === 0) {
@@ -628,9 +663,21 @@ createApp({
                 return;
             }
 
+            let objetivo = accounts.value.filter(a => isValidIpForRisk(a.ip) && !a.ipapi);
+            if (objetivo.length === 0) {
+                const conIp = accounts.value.filter(a => isValidIpForRisk(a.ip));
+                if (conIp.length === 0) {
+                    showStatus('No hay cuentas con IP válida para analizar.', 3500);
+                    return;
+                }
+                const reescanear = confirm(`Todas las cuentas ya tienen resultado de ipapi.is.\n\n¿Volver a re-escanear las ${conIp.length} cuenta(s) con IP para detectar cambios?\n(Te quedan ${disponibles}/${IPAPI_DAILY_LIMIT} consultas hoy)`);
+                if (!reescanear) return;
+                objetivo = conIp;
+            }
+
             isScanningIpapi.value = true;
             let okCount = 0;
-            const lote = pendientes.slice(0, disponibles);
+            const lote = objetivo.slice(0, disponibles);
             showStatus(`Analizando ipapi.is (0/${lote.length})...`, 0);
 
             for (let i = 0; i < lote.length; i++) {
@@ -686,6 +733,14 @@ createApp({
             showStatus(autoIpEnabled.value
                 ? `Auto-IPQS activado (solo limpias · cada ~${dynamicIpCooldownMinutes.value} min/IP · tope ${IPQS_AUTO_BUDGET}/día).`
                 : 'Auto-IPQS pausado.'
+            );
+        };
+
+        const toggleAutoDrive = () => {
+            autoDriveEnabled.value = !autoDriveEnabled.value;
+            showStatus(autoDriveEnabled.value
+                ? 'Auto-Backup en Google Drive activado (3 versiones rotativas).'
+                : 'Auto-Backup en Google Drive pausado.'
             );
         };
 
@@ -1547,21 +1602,215 @@ createApp({
             } catch (_) {}
         };
 
-        // --- RESPALDO COMPLETO (v2 — compatible con backups viejos v1) ---
+        // --- RESPALDO COMPLETO (LOCAL + GOOGLE DRIVE 3 VERSIONES ROTATIVAS) ---
+        const buildBackupPayload = () => ({
+            version: 2,
+            fecha: new Date().toISOString(),
+            accounts: accounts.value,
+            blacklist: blacklist.value,
+            pool: pool.value,
+            verificados: verificados.value,
+            encuestasBloqueadas: encuestasBloqueadas.value,
+            maxPorCiudad: maxPorCiudad.value,
+            nodosVistosApi: nodosVistosApi.value,
+            lastFetchInfo: lastFetchInfo.value,
+            ispAudit: ispAudit.value
+        });
+
+        const getCoreFingerprint = () => JSON.stringify({
+            accounts: accounts.value,
+            blacklist: blacklist.value,
+            verificados: verificados.value,
+            encuestasBloqueadas: encuestasBloqueadas.value,
+            maxPorCiudad: maxPorCiudad.value
+        });
+
+        const applyBackupData = (data) => {
+            if (!data || typeof data !== 'object') throw new Error('Formato inválido');
+
+            isBootstrapping = true;
+            if (driveAutoTimer) {
+                clearTimeout(driveAutoTimer);
+                driveAutoTimer = null;
+            }
+
+            if (Array.isArray(data.accounts)) accounts.value = data.accounts.map(normalizeAccount);
+            if (Array.isArray(data.blacklist)) {
+                blacklist.value = Array.from(new Set(data.blacklist.map(normalizeNodeId).filter(Boolean)));
+            }
+            if (Array.isArray(data.pool)) pool.value = data.pool.map(normalizePoolItem).filter(n => n.id);
+            if (Array.isArray(data.verificados)) verificados.value = data.verificados.map(normalizePoolItem).filter(n => n.id);
+            if (Array.isArray(data.encuestasBloqueadas)) encuestasBloqueadas.value = dedupeEncuestas(data.encuestasBloqueadas);
+            if (typeof data.maxPorCiudad === 'number' && data.maxPorCiudad > 0) maxPorCiudad.value = data.maxPorCiudad;
+            if (Array.isArray(data.nodosVistosApi)) {
+                nodosVistosApi.value = Array.from(new Set(data.nodosVistosApi.map(normalizeNodeId).filter(Boolean)));
+            }
+            if (data.lastFetchInfo && data.lastFetchInfo.timestamp) lastFetchInfo.value = data.lastFetchInfo;
+            if (data.ispAudit && Array.isArray(data.ispAudit.acceptedList)) ispAudit.value = data.ispAudit;
+
+            purgeNonVerifiedNodes();
+            reinitIcons();
+            updateCharts();
+
+            nextTick(() => {
+                lastCoreFingerprint = getCoreFingerprint();
+                isBootstrapping = false;
+            });
+        };
+
+        const formatDriveDate = (iso) => {
+            if (!iso) return '—';
+            try {
+                const d = new Date(iso);
+                if (isNaN(d.getTime())) return iso;
+                return d.toLocaleString([], {
+                    day: '2-digit',
+                    month: '2-digit',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+            } catch (_) {
+                return iso;
+            }
+        };
+
+        const getDriveSlot = (slotNum) => {
+            return driveBackups.value.find(b => Number(b.slot) === Number(slotNum)) || null;
+        };
+
+        const fetchDriveBackups = async () => {
+            isLoadingDriveList.value = true;
+            try {
+                const res = await fetch(`${IPQS_PROXY_URL}?action=drive_list&t=${Date.now()}`, {
+                    method: 'GET',
+                    redirect: 'follow'
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (!data || data.success === false) {
+                    throw new Error((data && data.error) || 'No se pudo leer la carpeta de Drive');
+                }
+                driveBackups.value = Array.isArray(data.files) ? data.files : [];
+                if (driveBackups.value.length > 0 && driveBackups.value[0].updatedAt && !driveLastSaved.value) {
+                    driveLastSaved.value = driveBackups.value[0].updatedAt;
+                }
+                if (driveStatus.value === 'error') driveStatus.value = 'saved';
+            } catch (err) {
+                console.warn('Error listando backups de Drive:', err);
+                driveStatus.value = 'error';
+                showStatus(`Error Drive: ${err.message}`, 5000);
+            } finally {
+                isLoadingDriveList.value = false;
+                reinitIcons();
+            }
+        };
+
+        const saveToDrive = async (silent = false) => {
+            if (isSavingToDrive) return false;
+            isSavingToDrive = true;
+            driveStatus.value = 'saving';
+            if (!silent) showStatus('Guardando respaldo en Google Drive...', 0);
+
+            try {
+                const payload = buildBackupPayload();
+                const res = await fetch(IPQS_PROXY_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'drive_save', backup: payload }),
+                    redirect: 'follow'
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (!data || data.success === false) {
+                    throw new Error((data && data.error) || 'Error guardando en Drive');
+                }
+
+                lastCoreFingerprint = getCoreFingerprint();
+                driveStatus.value = 'saved';
+                driveLastSaved.value = data.savedAt || new Date().toISOString();
+
+                if (showDriveModal.value) {
+                    await fetchDriveBackups();
+                }
+
+                if (!silent) {
+                    showStatus('✓ Respaldo guardado y rotado en Google Drive.', 4000);
+                } else {
+                    showStatus('☁️ Auto-respaldo guardado en Drive.', 2500);
+                }
+                return true;
+            } catch (err) {
+                driveStatus.value = 'error';
+                if (!silent) {
+                    alert(`🚫 No se pudo guardar en Google Drive:
+
+${err.message}
+
+Verifica que actualizaste tu Google Apps Script como "Nueva versión" y diste permiso a Drive.`);
+                } else {
+                    console.warn('Error en auto-respaldo Drive:', err);
+                }
+                return false;
+            } finally {
+                isSavingToDrive = false;
+            }
+        };
+
+        const scheduleDriveAutoBackup = () => {
+            if (isBootstrapping || !autoDriveEnabled.value) return;
+            if (driveAutoTimer) clearTimeout(driveAutoTimer);
+            driveAutoTimer = setTimeout(() => {
+                driveAutoTimer = null;
+                if (!autoDriveEnabled.value || isBootstrapping) return;
+                const currentFp = getCoreFingerprint();
+                if (currentFp !== lastCoreFingerprint) {
+                    saveToDrive(true);
+                }
+            }, DRIVE_AUTOSAVE_DELAY_MS);
+        };
+
+        const openDriveModal = () => {
+            showDriveModal.value = true;
+            reinitIcons();
+            fetchDriveBackups();
+        };
+
+        const restoreFromDrive = async (slot) => {
+            if (isRestoringDrive.value) return;
+            const slotLabel = slot === 1 ? '#1 (Actual)' : slot === 2 ? '#2 (Anterior)' : '#3 (Más vieja)';
+            const confirmed = confirm(`Esto va a REEMPLAZAR tus datos actuales por la versión ${slotLabel} guardada en Google Drive.
+
+¿Continuar?`);
+            if (!confirmed) return;
+
+            isRestoringDrive.value = true;
+            showStatus(`Descargando versión ${slotLabel} desde Drive...`, 0);
+            try {
+                const res = await fetch(`${IPQS_PROXY_URL}?action=drive_get&slot=${slot}&t=${Date.now()}`, {
+                    method: 'GET',
+                    redirect: 'follow'
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (!data || data.success === false || !data.backup) {
+                    throw new Error((data && data.error) || 'Archivo de respaldo vacío o inválido');
+                }
+                applyBackupData(data.backup);
+                showDriveModal.value = false;
+                showStatus(`✓ Versión ${slotLabel} restaurada desde Google Drive.`, 4500);
+            } catch (err) {
+                alert(`🚫 Error restaurando desde Google Drive:
+
+${err.message}`);
+                showStatus('');
+            } finally {
+                isRestoringDrive.value = false;
+            }
+        };
+
         const downloadBackup = () => {
-            const backup = {
-                version: 2,
-                fecha: new Date().toISOString(),
-                accounts: accounts.value,
-                blacklist: blacklist.value,
-                pool: pool.value,
-                verificados: verificados.value,
-                encuestasBloqueadas: encuestasBloqueadas.value,
-                maxPorCiudad: maxPorCiudad.value,
-                nodosVistosApi: nodosVistosApi.value,
-                lastFetchInfo: lastFetchInfo.value,
-                ispAudit: ispAudit.value
-            };
+            const backup = buildBackupPayload();
             const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -1572,7 +1821,7 @@ createApp({
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
-            showStatus('¡Respaldo completo descargado!');
+            showStatus('¡Respaldo local descargado!');
         };
 
         const restoreBackup = (event) => {
@@ -1585,25 +1834,7 @@ createApp({
             reader.onload = (e) => {
                 try {
                     const data = JSON.parse(e.target.result);
-                    if (!data || typeof data !== 'object') throw new Error('Formato inválido');
-
-                    if (Array.isArray(data.accounts)) accounts.value = data.accounts.map(normalizeAccount);
-                    if (Array.isArray(data.blacklist)) {
-                        blacklist.value = Array.from(new Set(data.blacklist.map(normalizeNodeId).filter(Boolean)));
-                    }
-                    if (Array.isArray(data.pool)) pool.value = data.pool.map(normalizePoolItem).filter(n => n.id);
-                    if (Array.isArray(data.verificados)) verificados.value = data.verificados.map(normalizePoolItem).filter(n => n.id);
-                    if (Array.isArray(data.encuestasBloqueadas)) encuestasBloqueadas.value = dedupeEncuestas(data.encuestasBloqueadas);
-                    if (typeof data.maxPorCiudad === 'number' && data.maxPorCiudad > 0) maxPorCiudad.value = data.maxPorCiudad;
-                    if (Array.isArray(data.nodosVistosApi)) {
-                        nodosVistosApi.value = Array.from(new Set(data.nodosVistosApi.map(normalizeNodeId).filter(Boolean)));
-                    }
-                    if (data.lastFetchInfo && data.lastFetchInfo.timestamp) lastFetchInfo.value = data.lastFetchInfo;
-                    if (data.ispAudit && Array.isArray(data.ispAudit.acceptedList)) ispAudit.value = data.ispAudit;
-
-                    purgeNonVerifiedNodes();
-                    reinitIcons();
-                    updateCharts();
+                    applyBackupData(data);
                     showStatus('¡Respaldo restaurado con éxito!');
                 } catch (_) {
                     alert('🚫 Error al leer el archivo de respaldo. Verifica que sea el JSON correcto.');
@@ -1618,6 +1849,10 @@ createApp({
             purgeNonVerifiedNodes();
             reinitIcons();
             updateCharts();
+            nextTick(() => {
+                lastCoreFingerprint = getCoreFingerprint();
+                isBootstrapping = false;
+            });
 
             tickTimer = setInterval(() => {
                 nowTick.value = Date.now();
@@ -1641,6 +1876,7 @@ createApp({
             if (tickTimer) clearInterval(tickTimer);
             if (nodesAutoTimer) clearInterval(nodesAutoTimer);
             if (ipAutoTimer) clearInterval(ipAutoTimer);
+            if (driveAutoTimer) clearTimeout(driveAutoTimer);
         });
 
         watch(currentTab, () => {
@@ -1658,12 +1894,12 @@ createApp({
             processedAccounts, accountSearch, accountSort, toggleAccountSort,
             analyzingUid, isScanningRisk, isValidIpForRisk, isIpqsBurned, analyzeAccountRisk, analyzeAllPendingRisk,
             analyzingIpapiUid, isScanningIpapi, analyzeAccountIpapi, analyzeAllPendingIpapi, ipapiQuotaState, IPAPI_DAILY_LIMIT,
-            autoNodesEnabled, autoIpEnabled, toggleAutoNodes, toggleAutoIp,
+            autoNodesEnabled, autoIpEnabled, autoDriveEnabled, toggleAutoNodes, toggleAutoIp, toggleAutoDrive,
             quotaState, IPQS_DAILY_LIMIT, IPQS_AUTO_BUDGET, dynamicIpCooldownMinutes, monitoredCleanAccounts, burnedAlerts, dismissBurnedAlerts,
             showBulkLoadModal, bulkLoadText, bulkReplaceExisting, processBulkLoad, fetchSingleISP, forceEnrichmentSweep,
             ispStats, autoDetectIP, manualIPCheck, undoIp,
             showAccountSelectModal, nodeToAssign, nodeToAssignCity, openAccountSelectModal, confirmAssign,
-            downloadBackup, restoreBackup, isFetchingPool,
+            downloadBackup, restoreBackup, isFetchingPool, driveStatus, driveLastSaved, showDriveModal, driveBackups, isLoadingDriveList, isRestoringDrive, openDriveModal, fetchDriveBackups, saveToDrive, restoreFromDrive, getDriveSlot, formatDriveDate,
             maxPorCiudad, cityCounts, cuentasEnCiudad,
             blacklistActivos, blacklistArchivados, showArchivedQuarantine, toggleArchivedQuarantine, exportQuarantineExcel,
             verificados, showVerifyModal, nodeToVerify, notaVerificacion, openVerifyModal, confirmSaveVerified, devolverAlPool, burnFromVerified,

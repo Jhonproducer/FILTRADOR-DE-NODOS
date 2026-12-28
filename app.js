@@ -5,8 +5,10 @@ const generateUid = () => Date.now().toString(36) + Math.random().toString(36).s
 // Puente propio en Cloudflare Workers: consulta Mysterium en tiempo real (GB + residencial + WireGuard) sin CORS
 const CLOUDFLARE_WORKER_URL = 'https://mysterium-puente.jhonfranknavarrosomoza.workers.dev/';
 
-// Puente propio en Google Apps Script: consulta IPQualityScore (IPQS) sin bloqueos CORS
-const IPQS_PROXY_URL = 'https://script.google.com/macros/s/AKfycbzBGjhPlVYi69zHZpNS55tRzpt84PH_0p4SF8aCPn_5Z4zTMatXLtELwsnDWVRqeP9j/exec';
+// Backend propio en Cloudflare Workers + D1: base de datos en la nube, login y proxy privado IPQS/ipapi.is
+const ALIENS_API_URL = 'https://aliens-api.jhonfranknavarrosomoza.workers.dev';
+const AUTH_STORAGE_KEY = 'vpn_nexus_cloud_pass';
+const CLOUD_SYNC_DEBOUNCE_MS = 1200;
 
 // Configuración de automatización y cuota diaria de IPQualityScore (Plan Gratis: 35/día)
 const AUTO_NODES_INTERVAL_MS = 10 * 60 * 1000; // 10 minutos exactos para Mysterium
@@ -187,8 +189,16 @@ const normalizePoolItem = (n) => {
 createApp({
     setup() {
         const currentTab = ref('dashboard');
-        const isSidebarOpen = ref(true);
+        const isSidebarOpen = ref(window.innerWidth >= 768);
         const syncStatus = ref('');
+
+        // Autenticación y sincronización con Cloudflare D1
+        const isAuthenticated = ref(false);
+        const authPassword = ref('');
+        const loginPasswordInput = ref('');
+        const loginError = ref('');
+        const isLoggingIn = ref(false);
+        const cloudStatus = ref('idle'); // 'idle' | 'loading' | 'saving' | 'synced' | 'error' 
         const ipinfoToken = '8c97cc52a98a48';
 
         const accounts = ref([]);
@@ -246,6 +256,9 @@ createApp({
         let nodesAutoTimer = null;
         let ipAutoTimer = null;
         let tickTimer = null;
+        let cloudSaveTimer = null;
+        let isHydratingCloud = false;
+        let pendingCloudBatch = {};
         const saveTimers = {};
 
         const showStatus = (msg, duration = 3500) => {
@@ -265,12 +278,66 @@ createApp({
             });
         };
 
+        const flushCloudBatch = async () => {
+            if (!isAuthenticated.value || !authPassword.value) return;
+            const keys = Object.keys(pendingCloudBatch);
+            if (keys.length === 0) return;
+
+            const batchToSend = { ...pendingCloudBatch };
+            pendingCloudBatch = {};
+            cloudStatus.value = 'saving';
+
+            try {
+                const res = await fetch(`${ALIENS_API_URL}/state`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'x-aliens-pass': authPassword.value
+                    },
+                    body: JSON.stringify({ batch: batchToSend })
+                });
+                if (res.status === 401) {
+                    cloudStatus.value = 'error';
+                    showStatus('Sesión expirada. Vuelve a iniciar sesión.', 5000);
+                    return;
+                }
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (!data || !data.ok) throw new Error((data && data.error) || 'Error guardando en D1');
+                cloudStatus.value = 'synced';
+            } catch (err) {
+                console.warn('Error sincronizando con Cloudflare D1:', err);
+                // Re-encolar para reintentar en el próximo cambio
+                pendingCloudBatch = { ...batchToSend, ...pendingCloudBatch };
+                cloudStatus.value = 'error';
+            }
+        };
+
+        const queueCloudKey = (key, value) => {
+            if (!isAuthenticated.value || isHydratingCloud) return;
+            pendingCloudBatch[key] = value;
+            if (cloudSaveTimer) clearTimeout(cloudSaveTimer);
+            cloudSaveTimer = setTimeout(() => {
+                cloudSaveTimer = null;
+                flushCloudBatch();
+            }, CLOUD_SYNC_DEBOUNCE_MS);
+        };
+
         const scheduleSave = (key, getter, delay = 250) => {
             if (saveTimers[key]) clearTimeout(saveTimers[key]);
             saveTimers[key] = setTimeout(() => {
-                safeSaveJSON(key, getter());
+                const val = getter();
+                safeSaveJSON(key, val);
+                queueCloudKey(key, val);
                 delete saveTimers[key];
             }, delay);
+        };
+
+        const selectTab = (tab) => {
+            currentTab.value = tab;
+            if (window.innerWidth < 768) {
+                isSidebarOpen.value = false;
+            }
         };
 
         const syncDailyQuotaDate = () => {
@@ -355,6 +422,269 @@ createApp({
             }
         };
 
+        const buildFullCloudBatch = () => ({
+            [STORAGE_KEYS.accounts]: accounts.value,
+            [STORAGE_KEYS.blacklist]: blacklist.value,
+            [STORAGE_KEYS.pool]: pool.value,
+            [STORAGE_KEYS.maxPorCiudad]: maxPorCiudad.value,
+            [STORAGE_KEYS.nodosVistosApi]: nodosVistosApi.value,
+            [STORAGE_KEYS.verificados]: verificados.value,
+            [STORAGE_KEYS.encuestas]: encuestasBloqueadas.value,
+            [STORAGE_KEYS.lastFetch]: lastFetchInfo.value,
+            [STORAGE_KEYS.ispAudit]: ispAudit.value,
+            [STORAGE_KEYS.autoConfig]: {
+                nodes: autoNodesEnabled.value,
+                ip: autoIpEnabled.value
+            },
+            [STORAGE_KEYS.ipqsQuota]: quotaState.value,
+            [STORAGE_KEYS.ipapiQuota]: ipapiQuotaState.value
+        });
+
+        const uploadFullStateToCloud = async () => {
+            if (!authPassword.value) return false;
+            cloudStatus.value = 'saving';
+            try {
+                const res = await fetch(`${ALIENS_API_URL}/state`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'x-aliens-pass': authPassword.value
+                    },
+                    body: JSON.stringify({ batch: buildFullCloudBatch() })
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (!data || !data.ok) throw new Error((data && data.error) || 'Error subiendo a D1');
+                cloudStatus.value = 'synced';
+                return true;
+            } catch (err) {
+                console.warn('Error subiendo estado completo a D1:', err);
+                cloudStatus.value = 'error';
+                return false;
+            }
+        };
+
+        const applyCloudState = (state) => {
+            if (!state || typeof state !== 'object') return;
+            isHydratingCloud = true;
+            if (cloudSaveTimer) {
+                clearTimeout(cloudSaveTimer);
+                cloudSaveTimer = null;
+            }
+            pendingCloudBatch = {};
+
+            if (Array.isArray(state[STORAGE_KEYS.accounts])) {
+                accounts.value = state[STORAGE_KEYS.accounts].map(normalizeAccount);
+                safeSaveJSON(STORAGE_KEYS.accounts, accounts.value);
+            }
+            if (Array.isArray(state[STORAGE_KEYS.blacklist])) {
+                blacklist.value = Array.from(new Set(state[STORAGE_KEYS.blacklist].map(normalizeNodeId).filter(Boolean)));
+                safeSaveJSON(STORAGE_KEYS.blacklist, blacklist.value);
+            }
+            if (Array.isArray(state[STORAGE_KEYS.pool])) {
+                pool.value = state[STORAGE_KEYS.pool].map(normalizePoolItem).filter(n => n.id);
+                safeSaveJSON(STORAGE_KEYS.pool, pool.value);
+            }
+            if (typeof state[STORAGE_KEYS.maxPorCiudad] === 'number' && state[STORAGE_KEYS.maxPorCiudad] > 0) {
+                maxPorCiudad.value = state[STORAGE_KEYS.maxPorCiudad];
+                safeSaveJSON(STORAGE_KEYS.maxPorCiudad, maxPorCiudad.value);
+            }
+            if (Array.isArray(state[STORAGE_KEYS.nodosVistosApi])) {
+                nodosVistosApi.value = Array.from(new Set(state[STORAGE_KEYS.nodosVistosApi].map(normalizeNodeId).filter(Boolean)));
+                safeSaveJSON(STORAGE_KEYS.nodosVistosApi, nodosVistosApi.value);
+            }
+            if (Array.isArray(state[STORAGE_KEYS.verificados])) {
+                verificados.value = state[STORAGE_KEYS.verificados].map(normalizePoolItem).filter(n => n.id);
+                safeSaveJSON(STORAGE_KEYS.verificados, verificados.value);
+            }
+            if (Array.isArray(state[STORAGE_KEYS.encuestas])) {
+                encuestasBloqueadas.value = dedupeEncuestas(state[STORAGE_KEYS.encuestas]);
+                safeSaveJSON(STORAGE_KEYS.encuestas, encuestasBloqueadas.value);
+            }
+            if (state[STORAGE_KEYS.lastFetch] && state[STORAGE_KEYS.lastFetch].timestamp) {
+                lastFetchInfo.value = state[STORAGE_KEYS.lastFetch];
+                safeSaveJSON(STORAGE_KEYS.lastFetch, lastFetchInfo.value);
+            }
+            if (state[STORAGE_KEYS.ispAudit] && Array.isArray(state[STORAGE_KEYS.ispAudit].acceptedList)) {
+                ispAudit.value = state[STORAGE_KEYS.ispAudit];
+                safeSaveJSON(STORAGE_KEYS.ispAudit, ispAudit.value);
+            }
+            const cfg = state[STORAGE_KEYS.autoConfig];
+            if (cfg && typeof cfg === 'object') {
+                if (typeof cfg.nodes === 'boolean') autoNodesEnabled.value = cfg.nodes;
+                if (typeof cfg.ip === 'boolean') autoIpEnabled.value = cfg.ip;
+                safeSaveJSON(STORAGE_KEYS.autoConfig, { nodes: autoNodesEnabled.value, ip: autoIpEnabled.value });
+            }
+            const qIpqs = state[STORAGE_KEYS.ipqsQuota];
+            if (qIpqs && qIpqs.date === getTodayKey() && typeof qIpqs.used === 'number') {
+                quotaState.value = qIpqs;
+                safeSaveJSON(STORAGE_KEYS.ipqsQuota, quotaState.value);
+            }
+            const qIpapi = state[STORAGE_KEYS.ipapiQuota];
+            if (qIpapi && qIpapi.date === getTodayKey() && typeof qIpapi.used === 'number') {
+                ipapiQuotaState.value = qIpapi;
+                safeSaveJSON(STORAGE_KEYS.ipapiQuota, ipapiQuotaState.value);
+            }
+
+            purgeNonVerifiedNodes();
+            reinitIcons();
+            updateCharts();
+
+            setTimeout(() => {
+                isHydratingCloud = false;
+            }, 400);
+        };
+
+        const syncFromCloud = async (silent = false) => {
+            if (!authPassword.value) return false;
+            cloudStatus.value = 'loading';
+            if (!silent) showStatus('Sincronizando desde Cloudflare D1...', 0);
+            try {
+                const res = await fetch(`${ALIENS_API_URL}/state?t=${Date.now()}`, {
+                    method: 'GET',
+                    headers: { 'x-aliens-pass': authPassword.value }
+                });
+                if (res.status === 401) {
+                    logout();
+                    return false;
+                }
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (!data || !data.ok) throw new Error((data && data.error) || 'Respuesta inválida de D1');
+
+                if (data.state && Object.keys(data.state).length > 0) {
+                    applyCloudState(data.state);
+                }
+                cloudStatus.value = 'synced';
+                if (!silent) showStatus('☁️ Sincronizado con Cloudflare D1.', 3000);
+                return true;
+            } catch (err) {
+                cloudStatus.value = 'error';
+                if (!silent) showStatus(`Error al sincronizar: ${err.message}`, 4500);
+                return false;
+            }
+        };
+
+        const stopBackgroundTimers = () => {
+            if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+            if (nodesAutoTimer) { clearInterval(nodesAutoTimer); nodesAutoTimer = null; }
+            if (ipAutoTimer) { clearInterval(ipAutoTimer); ipAutoTimer = null; }
+        };
+
+        const runCatchUpChecks = () => {
+            if (!isAuthenticated.value) return;
+            syncDailyQuotaDate();
+            if (autoNodesEnabled.value) {
+                const lastTs = lastFetchInfo.value && lastFetchInfo.value.timestamp ? Number(lastFetchInfo.value.timestamp) : 0;
+                if (!lastTs || (Date.now() - lastTs) >= AUTO_NODES_INTERVAL_MS) {
+                    fetchMysteriumAPI(true);
+                }
+            }
+            if (autoIpEnabled.value) {
+                runAutoIpTick();
+            }
+        };
+
+        const startBackgroundTimers = () => {
+            stopBackgroundTimers();
+            tickTimer = setInterval(() => {
+                nowTick.value = Date.now();
+                syncDailyQuotaDate();
+            }, 30000);
+
+            nodesAutoTimer = setInterval(() => {
+                if (autoNodesEnabled.value && isAuthenticated.value) {
+                    fetchMysteriumAPI(true);
+                }
+            }, AUTO_NODES_INTERVAL_MS);
+
+            ipAutoTimer = setInterval(() => {
+                if (isAuthenticated.value) {
+                    runAutoIpTick();
+                }
+            }, AUTO_IP_TICK_MS);
+        };
+
+        const loginWithPassword = async (pwd, isAuto = false) => {
+            const cleanPwd = (pwd || '').trim();
+            if (!cleanPwd) return;
+            isLoggingIn.value = true;
+            loginError.value = '';
+            cloudStatus.value = 'loading';
+
+            try {
+                const res = await fetch(`${ALIENS_API_URL}/state?t=${Date.now()}`, {
+                    method: 'GET',
+                    headers: { 'x-aliens-pass': cleanPwd }
+                });
+
+                if (res.status === 401) {
+                    if (isAuto) {
+                        localStorage.removeItem(AUTH_STORAGE_KEY);
+                    } else {
+                        loginError.value = 'Contraseña incorrecta. Intenta de nuevo.';
+                    }
+                    isAuthenticated.value = false;
+                    cloudStatus.value = 'idle';
+                    return;
+                }
+
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (!data || !data.ok) throw new Error((data && data.error) || 'Error conectando con Cloudflare');
+
+                authPassword.value = cleanPwd;
+                localStorage.setItem(AUTH_STORAGE_KEY, cleanPwd);
+                isAuthenticated.value = true;
+                loginPasswordInput.value = '';
+
+                const cloudHasData = data.state && Object.keys(data.state).length > 0;
+                if (cloudHasData) {
+                    applyCloudState(data.state);
+                    cloudStatus.value = 'synced';
+                } else {
+                    // Primera vez en la nube: subimos los datos locales que ya tenías en esta PC
+                    loadData();
+                    purgeNonVerifiedNodes();
+                    const hasLocalData =
+                        accounts.value.length > 0 ||
+                        blacklist.value.length > 0 ||
+                        verificados.value.length > 0 ||
+                        encuestasBloqueadas.value.length > 0 ||
+                        pool.value.length > 0;
+                    if (hasLocalData) {
+                        await uploadFullStateToCloud();
+                        showStatus('☁️ Tus datos de esta PC se migraron a Cloudflare D1.', 5000);
+                    } else {
+                        cloudStatus.value = 'synced';
+                    }
+                }
+
+                reinitIcons();
+                updateCharts();
+                startBackgroundTimers();
+                setTimeout(() => runCatchUpChecks(), 1500);
+            } catch (err) {
+                loginError.value = `No se pudo conectar con Cloudflare: ${err.message}`;
+                cloudStatus.value = 'error';
+            } finally {
+                isLoggingIn.value = false;
+            }
+        };
+
+        const submitLogin = () => {
+            loginWithPassword(loginPasswordInput.value, false);
+        };
+
+        const logout = () => {
+            stopBackgroundTimers();
+            localStorage.removeItem(AUTH_STORAGE_KEY);
+            authPassword.value = '';
+            isAuthenticated.value = false;
+            cloudStatus.value = 'idle';
+            loginError.value = '';
+        };
+
         // Watchers independientes con debounce
         watch(accounts, () => scheduleSave(STORAGE_KEYS.accounts, () => accounts.value), { deep: true });
         watch(blacklist, () => scheduleSave(STORAGE_KEYS.blacklist, () => blacklist.value), { deep: true });
@@ -420,9 +750,9 @@ createApp({
             analyzingUid.value = acc.uid;
 
             try {
-                const res = await fetch(`${IPQS_PROXY_URL}?ip=${encodeURIComponent(ipClean)}`, {
+                const res = await fetch(`${ALIENS_API_URL}/ip-check?service=ipqs&ip=${encodeURIComponent(ipClean)}`, {
                     method: 'GET',
-                    redirect: 'follow'
+                    headers: { 'x-aliens-pass': authPassword.value }
                 });
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const data = await res.json();
@@ -553,9 +883,9 @@ createApp({
             analyzingIpapiUid.value = acc.uid;
 
             try {
-                const res = await fetch(`${IPQS_PROXY_URL}?service=ipapi&ip=${encodeURIComponent(ipClean)}`, {
+                const res = await fetch(`${ALIENS_API_URL}/ip-check?service=ipapi&ip=${encodeURIComponent(ipClean)}`, {
                     method: 'GET',
-                    redirect: 'follow'
+                    headers: { 'x-aliens-pass': authPassword.value }
                 });
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const data = await res.json();
@@ -564,7 +894,7 @@ createApp({
                     throw new Error((data && data.error) || 'Respuesta inválida de ipapi.is');
                 }
                 if (typeof data.is_proxy === 'undefined' && typeof data.is_vpn === 'undefined') {
-                    throw new Error('Falta tu API Key gratis de ipapi.is en Google Apps Script (sin clave no devuelve is_proxy ni is_vpn).');
+                    throw new Error('Falta tu IPAPI_KEY en Secrets de Cloudflare Workers (sin clave no devuelve is_proxy ni is_vpn).');
                 }
 
                 incrementIpapiQuota();
@@ -1632,7 +1962,8 @@ createApp({
                     purgeNonVerifiedNodes();
                     reinitIcons();
                     updateCharts();
-                    showStatus('¡Respaldo restaurado con éxito!');
+                    if (isAuthenticated.value) uploadFullStateToCloud();
+                    showStatus('¡Respaldo restaurado y subido a Cloudflare D1!');
                 } catch (_) {
                     alert('🚫 Error al leer el archivo de respaldo. Verifica que sea el JSON correcto.');
                 }
@@ -1641,34 +1972,26 @@ createApp({
             reader.readAsText(file);
         };
 
+        const handleVisibilityChange = () => {
+            if (document.visibilityState === 'visible' && isAuthenticated.value) {
+                runCatchUpChecks();
+            }
+        };
+
         onMounted(() => {
-            loadData();
-            purgeNonVerifiedNodes();
-            reinitIcons();
-            updateCharts();
-
-            tickTimer = setInterval(() => {
-                nowTick.value = Date.now();
-                syncDailyQuotaDate();
-            }, 30000);
-
-            // Disparador automático de Nodos Mysterium cada 10 minutos
-            nodesAutoTimer = setInterval(() => {
-                if (autoNodesEnabled.value) {
-                    fetchMysteriumAPI(true);
-                }
-            }, AUTO_NODES_INTERVAL_MS);
-
-            // Disparador automático ahorrador de IPQS (solo IPs limpias, tope 25/día)
-            ipAutoTimer = setInterval(() => {
-                runAutoIpTick();
-            }, AUTO_IP_TICK_MS);
+            document.addEventListener('visibilitychange', handleVisibilityChange);
+            const savedPass = localStorage.getItem(AUTH_STORAGE_KEY);
+            if (savedPass) {
+                loginWithPassword(savedPass, true);
+            } else {
+                reinitIcons();
+            }
         });
 
         onUnmounted(() => {
-            if (tickTimer) clearInterval(tickTimer);
-            if (nodesAutoTimer) clearInterval(nodesAutoTimer);
-            if (ipAutoTimer) clearInterval(ipAutoTimer);
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+            stopBackgroundTimers();
+            if (cloudSaveTimer) clearTimeout(cloudSaveTimer);
         });
 
         watch(currentTab, () => {
@@ -1677,7 +2000,7 @@ createApp({
         });
 
         return {
-            currentTab, isSidebarOpen, toggleSidebar, accounts, pool, blacklist, syncStatus, bulkBlacklistText,
+            currentTab, isSidebarOpen, toggleSidebar, selectTab, isAuthenticated, loginPasswordInput, loginError, isLoggingIn, submitLogin, logout, cloudStatus, syncFromCloud, accounts, pool, blacklist, syncStatus, bulkBlacklistText,
             collisionCount, hasCollision, addAccount, removeAccount, deleteAllAccounts, processBulkBlacklist, removeBlacklistNode,
             fetchMysteriumAPI, importPoolJSON, copyToClipboard, burnDirectlyFromPool, burnNodeFromAccount,
             filteredPool, poolFilters, poolSort, togglePoolSort, lastFetchBadge,

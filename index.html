@@ -2,7 +2,10 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>ALIENS | Enterprise Network</title>
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
@@ -24,8 +27,50 @@
 <body class="bg-slate-900 text-slate-200 font-sans h-screen flex overflow-hidden antialiased selection:bg-indigo-500 selection:text-white">
     <div id="app" v-cloak class="w-full flex h-full relative">
 
-        <!-- SIDEBAR ENTERPRISE (RETRÁCTIL) -->
-        <aside :style="{ width: isSidebarOpen ? '18rem' : '0px', opacity: isSidebarOpen ? 1 : 0 }" class="bg-black border-r border-slate-800 flex flex-col h-full shadow-2xl z-20 shrink-0 transition-all duration-300 overflow-hidden relative">
+        <!-- PANTALLA DE ACCESO (CLOUDFLARE D1) -->
+        <div v-if="!isAuthenticated" class="fixed inset-0 z-50 bg-slate-950 flex items-center justify-center p-4">
+            <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-8 shadow-2xl flex flex-col items-center text-center">
+                <div class="w-16 h-16 bg-indigo-600 rounded-2xl flex items-center justify-center mb-4 shadow-[0_0_25px_rgba(79,70,229,0.5)]">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-white">
+                        <path d="M12 2a8 8 0 0 0-8 8c0 5.5 4.5 11 8 12 3.5-1 8-6.5 8-12a8 8 0 0 0-8-8Z"/>
+                        <ellipse cx="9" cy="11" rx="2" ry="1.3" transform="rotate(20 9 11)" fill="currentColor"/>
+                        <ellipse cx="15" cy="11" rx="2" ry="1.3" transform="rotate(-20 15 11)" fill="currentColor"/>
+                        <path d="M10 16.5c1.3.7 2.7.7 4 0"/>
+                    </svg>
+                </div>
+                <h1 class="text-2xl font-black tracking-widest text-white">ALIENS<span class="text-indigo-500">.sys</span></h1>
+                <p class="text-[11px] uppercase tracking-widest text-slate-400 mt-1.5 font-bold">Cloudflare D1 · Acceso Privado</p>
+
+                <form @submit.prevent="submitLogin" class="w-full mt-7 space-y-4">
+                    <input
+                        type="password"
+                        v-model="loginPasswordInput"
+                        placeholder="Ingresa tu contraseña..."
+                        autocomplete="current-password"
+                        class="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 rounded-xl px-4 py-3.5 text-center text-white font-bold tracking-wider outline-none transition-all"
+                        required
+                    >
+                    <p v-if="loginError" class="text-xs font-bold text-rose-400 bg-rose-950/50 border border-rose-800/60 rounded-xl py-2 px-3">{{ loginError }}</p>
+                    <button
+                        type="submit"
+                        :disabled="isLoggingIn"
+                        :class="isLoggingIn ? 'opacity-60 cursor-not-allowed' : 'hover:bg-indigo-500'"
+                        class="w-full bg-indigo-600 text-white py-3.5 rounded-xl text-sm font-black tracking-wider transition-all shadow-[0_0_20px_rgba(79,70,229,0.4)]"
+                    >
+                        {{ isLoggingIn ? 'Conectando a Cloudflare...' : 'ENTRAR AL SISTEMA' }}
+                    </button>
+                </form>
+
+                <p class="text-[11px] text-slate-500 mt-6">Sincronización automática entre tu PC y tu teléfono.</p>
+            </div>
+        </div>
+
+        <template v-else>
+        <!-- FONDO OSCURO EN MÓVIL AL ABRIR SIDEBAR -->
+        <div v-if="isSidebarOpen" @click="isSidebarOpen = false" class="fixed inset-0 bg-black/70 z-30 md:hidden"></div>
+
+        <!-- SIDEBAR ENTERPRISE (RETRÁCTIL + DRAWER EN MÓVIL) -->
+        <aside :style="{ width: isSidebarOpen ? '18rem' : '0px', opacity: isSidebarOpen ? 1 : 0 }" class="bg-black border-r border-slate-800 flex flex-col h-full shadow-2xl fixed inset-y-0 left-0 z-40 md:relative md:z-20 shrink-0 transition-all duration-300 overflow-hidden">
             <div class="w-72 flex flex-col h-full absolute inset-0">
                 <div class="p-8 pb-6 border-b border-slate-800 flex flex-col items-center text-center">
                     <div class="w-16 h-16 bg-indigo-600 rounded-2xl flex items-center justify-center mb-4 shadow-[0_0_20px_rgba(79,70,229,0.4)]">
@@ -37,20 +82,20 @@
                         </svg>
                     </div>
                     <h1 class="text-2xl font-black tracking-widest text-white">ALIENS<span class="text-indigo-500">.sys</span></h1>
-                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-2 font-bold">Protocolo v5.4 · IPQS + ipapi.is</p>
+                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-2 font-bold">Protocolo v6.0 · Cloudflare D1</p>
                 </div>
 
                 <nav class="flex-1 px-4 py-6 space-y-3">
-                    <button @click="currentTab = 'dashboard'" :class="{'bg-indigo-600 text-white shadow-lg': currentTab === 'dashboard', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'dashboard'}" class="w-full flex items-center gap-3 px-5 py-4 rounded-xl text-sm font-bold transition-all duration-200">
+                    <button @click="selectTab('dashboard')" :class="{'bg-indigo-600 text-white shadow-lg': currentTab === 'dashboard', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'dashboard'}" class="w-full flex items-center gap-3 px-5 py-4 rounded-xl text-sm font-bold transition-all duration-200">
                         <i data-lucide="pie-chart" class="w-5 h-5"></i> Balance de Sistema
                     </button>
-                    <button @click="currentTab = 'accounts'" :class="{'bg-indigo-600 text-white shadow-lg': currentTab === 'accounts', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'accounts'}" class="w-full flex items-center gap-3 px-5 py-4 rounded-xl text-sm font-bold transition-all duration-200">
+                    <button @click="selectTab('accounts')" :class="{'bg-indigo-600 text-white shadow-lg': currentTab === 'accounts', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'accounts'}" class="w-full flex items-center gap-3 px-5 py-4 rounded-xl text-sm font-bold transition-all duration-200">
                         <i data-lucide="server-cog" class="w-5 h-5"></i> Granja de Cuentas
                     </button>
-                    <button @click="currentTab = 'pool'" :class="{'bg-indigo-600 text-white shadow-lg': currentTab === 'pool', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'pool'}" class="w-full flex items-center gap-3 px-5 py-4 rounded-xl text-sm font-bold transition-all duration-200">
+                    <button @click="selectTab('pool')" :class="{'bg-indigo-600 text-white shadow-lg': currentTab === 'pool', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'pool'}" class="w-full flex items-center gap-3 px-5 py-4 rounded-xl text-sm font-bold transition-all duration-200">
                         <i data-lucide="radar" class="w-5 h-5"></i> Radar Mysterium
                     </button>
-                    <button @click="currentTab = 'blacklist'" :class="{'bg-rose-600 text-white shadow-lg': currentTab === 'blacklist', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'blacklist'}" class="w-full flex justify-between items-center px-5 py-4 rounded-xl text-sm font-bold transition-all duration-200">
+                    <button @click="selectTab('blacklist')" :class="{'bg-rose-600 text-white shadow-lg': currentTab === 'blacklist', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'blacklist'}" class="w-full flex justify-between items-center px-5 py-4 rounded-xl text-sm font-bold transition-all duration-200">
                         <div class="flex items-center gap-3">
                             <i data-lucide="shield-alert" class="w-5 h-5"></i> Zona Cuarentena
                         </div>
@@ -93,35 +138,45 @@
         <!-- MAIN CONTENT -->
         <main class="flex-1 flex flex-col overflow-hidden h-full bg-slate-900 transition-all duration-300">
 
-            <header class="bg-slate-900/80 backdrop-blur-md border-b border-slate-800 px-8 py-5 flex justify-between items-center z-10 sticky top-0">
-                <div class="flex items-center gap-5">
-                    <button @click="toggleSidebar" class="p-2.5 bg-slate-800 hover:bg-indigo-600 text-slate-300 hover:text-white rounded-xl transition-all shadow-md">
+            <header class="bg-slate-900/80 backdrop-blur-md border-b border-slate-800 px-4 md:px-8 py-4 md:py-5 flex justify-between items-center gap-2 z-10 sticky top-0">
+                <div class="flex items-center gap-3 md:gap-5 min-w-0">
+                    <button @click="toggleSidebar" class="p-2.5 bg-slate-800 hover:bg-indigo-600 text-slate-300 hover:text-white rounded-xl transition-all shadow-md shrink-0">
                         <i data-lucide="menu" class="w-5 h-5"></i>
                     </button>
-                    <h2 class="text-xl md:text-2xl font-black text-white tracking-tight uppercase">
+                    <h2 class="text-base sm:text-xl md:text-2xl font-black text-white tracking-tight uppercase truncate">
                         {{ currentTab === 'accounts' ? 'Gestor de Cuentas' : currentTab === 'pool' ? 'Radar de Nodos Seguros' : currentTab === 'dashboard' ? 'Control de Equilibrio ISP' : 'Registro de Cuarentena' }}
                     </h2>
                 </div>
 
-                <div class="flex items-center gap-3">
+                <div class="flex items-center gap-2 md:gap-3 shrink-0">
                     <transition name="fade">
-                        <div v-if="syncStatus" class="px-5 py-2 bg-indigo-500/20 text-indigo-400 rounded-full text-xs font-bold border border-indigo-500/50 shadow-sm flex items-center gap-2">
+                        <div v-if="syncStatus" class="hidden lg:flex px-4 py-2 bg-indigo-500/20 text-indigo-400 rounded-full text-xs font-bold border border-indigo-500/50 shadow-sm items-center gap-2">
                             <i data-lucide="activity" class="w-4 h-4"></i> {{ syncStatus }}
                         </div>
                     </transition>
 
-                    <button @click="downloadBackup" class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-emerald-600 text-slate-300 hover:text-white border border-slate-700 transition-colors shadow-sm" title="Descargar respaldo completo (todo el sistema)">
+                    <button @click="syncFromCloud(false)" class="h-10 px-3 flex items-center gap-2 rounded-xl bg-slate-800 hover:bg-indigo-600 text-slate-200 hover:text-white border border-slate-700 transition-colors shadow-sm text-xs font-bold" title="Sincronizar ahora con Cloudflare D1">
+                        <span class="w-2 h-2 rounded-full shrink-0" :class="cloudStatus === 'saving' || cloudStatus === 'loading' ? 'bg-amber-400 animate-pulse' : cloudStatus === 'error' ? 'bg-rose-500' : 'bg-emerald-400'"></span>
+                        <i data-lucide="cloud" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">{{ cloudStatus === 'saving' ? 'Guardando...' : cloudStatus === 'loading' ? 'Sincronizando...' : cloudStatus === 'error' ? 'Error Nube' : 'Nube D1' }}</span>
+                    </button>
+
+                    <button @click="downloadBackup" class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-emerald-600 text-slate-300 hover:text-white border border-slate-700 transition-colors shadow-sm" title="Descargar respaldo local (.json)">
                         <i data-lucide="download" class="w-4 h-4"></i>
                     </button>
 
-                    <label class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-amber-600 text-slate-300 hover:text-white border border-slate-700 transition-colors shadow-sm cursor-pointer" title="Restaurar desde un archivo de respaldo">
+                    <label class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-amber-600 text-slate-300 hover:text-white border border-slate-700 transition-colors shadow-sm cursor-pointer" title="Restaurar desde un archivo local (.json)">
                         <i data-lucide="upload" class="w-4 h-4"></i>
                         <input type="file" @change="restoreBackup" accept=".json" class="hidden">
                     </label>
+
+                    <button @click="logout" class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white border border-slate-700 transition-colors shadow-sm" title="Bloquear / Cerrar sesión">
+                        <i data-lucide="log-out" class="w-4 h-4"></i>
+                    </button>
                 </div>
             </header>
 
-            <div class="flex-1 overflow-auto p-8">
+            <div class="flex-1 overflow-auto p-4 md:p-8">
 
                 <!-- ALERTA DE IPs QUE SE QUEMARON EN SEGUNDO PLANO -->
                 <div v-if="burnedAlerts.length > 0" class="mb-6 bg-rose-950/70 border border-rose-600/60 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4 shadow-lg">
@@ -217,7 +272,7 @@
                                 <i data-lucide="trash-2" class="w-4 h-4"></i> Eliminar Todas
                             </button>
                         </div>
-                        <div class="relative w-96 flex-shrink-0">
+                        <div class="relative w-full md:w-96 flex-shrink-0">
                             <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none"><i data-lucide="search" class="w-4 h-4 text-slate-500"></i></div>
                             <input type="text" v-model="accountSearch" placeholder="Buscar cuenta, IP, ISP, Región, PROXY o LIMPIA..." class="w-full pl-11 pr-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:border-indigo-500 outline-none transition-all shadow-inner text-white">
                         </div>
@@ -705,6 +760,8 @@
                 </div>
             </div>
         </transition>
+
+        </template>
 
     </div>
 

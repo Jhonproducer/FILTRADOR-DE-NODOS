@@ -83,7 +83,7 @@
                         </svg>
                     </div>
                     <h1 class="text-xl font-black tracking-widest text-white">ALIENS<span class="text-indigo-500">.sys</span></h1>
-                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-1.5 font-bold">v8.0 · ipapi.is · VET</p>
+                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-1.5 font-bold">v8.1 · ipapi.is · VET</p>
                 </div>
 
                 <nav class="flex-1 px-3 py-4 space-y-2">
@@ -338,6 +338,10 @@
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                                             </button>
                                         </div>
+                                        <div v-if="isValidIpForRisk(acc.ip)" class="mt-1 flex items-center justify-center gap-1.5">
+                                            <a :href="'https://ipinfo.io/' + encodeURIComponent(acc.ip.trim())" target="_blank" rel="noopener noreferrer" class="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-sky-600 text-sky-400 hover:text-white border border-slate-700 text-[9px] font-black transition-colors" title="Abrir ficha completa en ipinfo.io">ipinfo ↗</a>
+                                            <a :href="'https://scamalytics.com/ip/' + encodeURIComponent(acc.ip.trim())" target="_blank" rel="noopener noreferrer" class="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-amber-600 text-amber-400 hover:text-white border border-slate-700 text-[9px] font-black transition-colors" title="Revisar score en Scamalytics">Scam ↗</a>
+                                        </div>
                                     </td>
 
                                     <td class="p-3 align-middle text-center"><span class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border" :class="acc.county === 'Desconocido' ? 'bg-slate-800 text-slate-500 border-slate-700' : 'bg-purple-900/50 text-purple-300 border-purple-700/50'" :title="acc.county">{{ (acc.county || 'Desconocido').substring(0, 25) }}</span></td>
@@ -582,14 +586,17 @@
                     <div class="p-4 sm:p-5 border-b border-slate-700 bg-slate-900/50 flex flex-col gap-3.5">
                         <div class="flex flex-wrap justify-between items-center gap-3">
                             <div class="flex flex-wrap items-center gap-2">
-                                <button @click="logApiFilter = 'limpia_isp'" :class="logApiFilter === 'limpia_isp' ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-500/20' : 'bg-slate-900 text-emerald-300 border-emerald-700/60 hover:bg-slate-800'" class="px-3.5 py-1.5 rounded-xl text-xs font-black border transition-colors" title="Solo nodos residenciales puros (LIMPIA + tipo isp + sin choque /24)">
+                                <button @click="logApiFilter = 'limpia_isp'" :class="logApiFilter === 'limpia_isp' ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-500/20' : 'bg-slate-900 text-emerald-300 border-emerald-700/60 hover:bg-slate-800'" class="px-3.5 py-1.5 rounded-xl text-xs font-black border transition-colors" title="Nodos residenciales puros (LIMPIA + tipo isp + sin choque /24)">
                                     Limpias ISP ({{ logCounts.limpiaIsp }})
+                                </button>
+                                <button @click="logApiFilter = 'rescatable'" :class="logApiFilter === 'rescatable' ? 'bg-sky-600 text-white border-sky-500 shadow-md shadow-sky-500/20' : 'bg-slate-900 text-sky-300 border-sky-700/60 hover:bg-slate-800'" class="px-3.5 py-1.5 rounded-xl text-xs font-black border transition-colors" title="VPN (Mysterium) + isp puro + Very Low + IP única + sin choque /24 (ordenadas por visto más viejo)">
+                                    Rescatables ({{ logCounts.rescatable }})
                                 </button>
                                 <button v-if="logCounts.limpiaOther > 0" @click="logApiFilter = 'limpia_other'" :class="logApiFilter === 'limpia_other' ? 'bg-amber-600 text-white border-amber-500' : 'bg-slate-900 text-amber-300 border-amber-700/60 hover:bg-slate-800'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors" title="Limpios pero tipo business o con choque /24">
                                     Business / Choque ({{ logCounts.limpiaOther }})
                                 </button>
-                                <button @click="logApiFilter = 'marked'" :class="logApiFilter === 'marked' ? 'bg-rose-600 text-white border-rose-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors" title="Nodos marcados por ipapi.is (se conservan para que el script los salte)">
-                                    Marcadas VPN/Proxy ({{ logCounts.marked }})
+                                <button @click="logApiFilter = 'marked'" :class="logApiFilter === 'marked' ? 'bg-rose-600 text-white border-rose-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors" title="Resto de nodos marcados (se conservan para que el script los salte)">
+                                    Otras Marcadas ({{ logCounts.marked }})
                                 </button>
                                 <button @click="logApiFilter = 'all'" :class="logApiFilter === 'all' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors">
                                     Todos ({{ nodeLogs.length }})
@@ -612,7 +619,7 @@
                                 <input type="text" v-model="logSearch" placeholder="Buscar nodo, IP, ciudad, ISP, Vodafone, Sky..." class="w-full pl-11 pr-4 py-2 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:border-indigo-500 outline-none text-white">
                             </div>
                             <div class="text-[11px] text-slate-400 font-bold">
-                                Orden: <span class="text-emerald-400">{{ logSort.field === 'best' ? 'Mejores residenciales primero (menor abuso + mayor Q)' : logSort.field === 'q_score' ? 'Score Mysterium (Q)' : logSort.field === 'abuser' ? 'Abuso ipapi.is' : logSort.field === 'testedAt' ? 'Fecha (VE)' : logSort.field }}</span>
+                                Orden: <span class="text-emerald-400">{{ logSort.field === 'best' ? (logApiFilter === 'rescatable' ? 'Visto más viejo → menor abuso → mayor Q' : 'Mejores residenciales primero (menor abuso + mayor Q)') : logSort.field === 'q_score' ? 'Score Mysterium (Q)' : logSort.field === 'abuser' ? 'Abuso ipapi.is' : logSort.field === 'testedAt' ? 'Fecha (VE)' : logSort.field }}</span>
                             </div>
                         </div>
                     </div>
@@ -633,7 +640,7 @@
                                 </tr>
                             </thead>
                             <tbody class="text-xs divide-y divide-slate-700/50">
-                                <tr v-for="item in filteredLogs" :key="item.id" class="hover:bg-slate-700/25 transition-colors" :class="getLogCategory(item) === 'limpia_isp' ? 'bg-emerald-950/15' : ''">
+                                <tr v-for="item in filteredLogs" :key="item.id" class="hover:bg-slate-700/25 transition-colors" :class="getLogCategory(item) === 'limpia_isp' ? 'bg-emerald-950/15' : (getLogCategory(item) === 'rescatable' ? 'bg-sky-950/15' : '')">
                                     <td class="p-3 align-middle text-center text-slate-300 font-mono text-[11px] whitespace-nowrap" :title="formatVeDateTimeFull(item.testedAt)">
                                         {{ formatLogDate(item.testedAt) }}
                                     </td>
@@ -669,6 +676,10 @@
                                             </button>
                                         </div>
                                         <span v-else class="text-slate-600">—</span>
+                                        <div v-if="isValidIpForRisk(item.ip)" class="mt-1 flex items-center justify-center gap-1.5">
+                                            <a :href="'https://ipinfo.io/' + encodeURIComponent(item.ip.trim())" target="_blank" rel="noopener noreferrer" class="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-sky-600 text-sky-400 hover:text-white border border-slate-700 text-[9px] font-black transition-colors" title="Abrir ficha completa en ipinfo.io">ipinfo ↗</a>
+                                            <a :href="'https://scamalytics.com/ip/' + encodeURIComponent(item.ip.trim())" target="_blank" rel="noopener noreferrer" class="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-amber-600 text-amber-400 hover:text-white border border-slate-700 text-[9px] font-black transition-colors" title="Revisar fraud score en Scamalytics">Scam ↗</a>
+                                        </div>
                                         <div v-if="hasIpCollision24(item.ip)" class="mt-1 text-[10px] font-black text-rose-400">Choque /24</div>
                                     </td>
 
@@ -2379,14 +2390,34 @@ createApp({
             return m ? parseFloat(m[1]) : 999;
         };
 
+        const logIpCountsMap = computed(() => {
+            const map = {};
+            nodeLogs.value.forEach(l => {
+                const ip = (l && l.ip ? String(l.ip) : '').trim();
+                if (ip) map[ip] = (map[ip] || 0) + 1;
+            });
+            return map;
+        });
+
         const getLogCategory = (item) => {
             if (!item || !item.ipapi) return 'marked';
-            const clean = item.ipapi.level === 'clean';
-            if (!clean) return 'marked';
             const isIsp = String(item.ipapi.companyType || '').toLowerCase() === 'isp';
             const collision = hasIpCollision24(item.ip);
-            if (isIsp && !collision) return 'limpia_isp';
-            return 'limpia_other';
+            const clean = item.ipapi.level === 'clean';
+            if (clean) {
+                if (isIsp && !collision) return 'limpia_isp';
+                return 'limpia_other';
+            }
+            const lbl = String(item.ipapi.label || '').trim().toLowerCase();
+            const isOnlyMysterium = lbl === 'vpn (mysterium)' && !item.ipapi.isProxy && !item.ipapi.isTor && !item.ipapi.isDatacenter && !item.ipapi.isAbuser;
+            const abStr = String(item.ipapi.abuserScore || '').toLowerCase();
+            const isVeryLow = abStr.includes('very low') || parseAbuserNum(item.ipapi) <= 0.0005;
+            const ipClean = (item.ip || '').trim();
+            const isUniqueIp = !ipClean || (logIpCountsMap.value[ipClean] || 0) <= 1;
+            if (isOnlyMysterium && isIsp && isVeryLow && !collision && isUniqueIp) {
+                return 'rescatable';
+            }
+            return 'marked';
         };
 
         const getIpapiDetailText = (ipapi) => {
@@ -2453,10 +2484,11 @@ createApp({
         });
 
         const logCounts = computed(() => {
-            const c = { limpiaIsp: 0, limpiaOther: 0, marked: 0 };
+            const c = { limpiaIsp: 0, rescatable: 0, limpiaOther: 0, marked: 0 };
             nodeLogs.value.forEach(item => {
                 const cat = getLogCategory(item);
                 if (cat === 'limpia_isp') c.limpiaIsp++;
+                else if (cat === 'rescatable') c.rescatable++;
                 else if (cat === 'limpia_other') c.limpiaOther++;
                 else c.marked++;
             });
@@ -2498,16 +2530,21 @@ createApp({
             const desc = logSort.value.desc;
             const catRank = (it) => {
                 const c = getLogCategory(it);
-                return c === 'limpia_isp' ? 0 : c === 'limpia_other' ? 1 : 2;
+                return c === 'limpia_isp' ? 0 : c === 'rescatable' ? 1 : c === 'limpia_other' ? 2 : 3;
             };
             const typeRank = (it) => {
                 const t = String((it.ipapi && it.ipapi.companyType) || '').toLowerCase();
                 return t === 'isp' ? 0 : t === 'business' ? 1 : 2;
             };
+            const seenKey = (it) => (it.ipapi && it.ipapi.vpnLastSeen) ? String(it.ipapi.vpnLastSeen) : '9999-99-99';
             return [...list].sort((a, b) => {
                 if (field === 'best') {
                     const cr = catRank(a) - catRank(b);
                     if (cr !== 0) return cr;
+                    if (getLogCategory(a) === 'rescatable') {
+                        const seenCmp = seenKey(a).localeCompare(seenKey(b));
+                        if (seenCmp !== 0) return seenCmp;
+                    }
                     const ab = parseAbuserNum(a.ipapi) - parseAbuserNum(b.ipapi);
                     if (ab !== 0) return ab;
                     const qDiff = parseFloat(b.q_score || 0) - parseFloat(a.q_score || 0);
@@ -2531,7 +2568,7 @@ createApp({
             const rows = [['Fecha (VE)', 'Nodo ID', 'Ciudad', 'ISP', 'Score (Q)', 'IP', 'Tipo', 'ipapi.is', 'Abuser Score', 'Detalle', 'Estado', 'Nota']];
             filteredLogs.value.forEach(item => {
                 const cat = getLogCategory(item);
-                const estado = cat === 'limpia_isp' ? 'LIMPIA ISP' : cat === 'limpia_other' ? 'Business/Choque' : 'Marcada';
+                const estado = cat === 'limpia_isp' ? 'LIMPIA ISP' : cat === 'rescatable' ? 'Rescatable' : cat === 'limpia_other' ? 'Business/Choque' : 'Marcada';
                 rows.push([
                     formatLogDate(item.testedAt),
                     item.id || '',

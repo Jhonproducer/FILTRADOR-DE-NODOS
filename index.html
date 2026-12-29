@@ -82,7 +82,7 @@
                         </svg>
                     </div>
                     <h1 class="text-2xl font-black tracking-widest text-white">ALIENS<span class="text-indigo-500">.sys</span></h1>
-                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-2 font-bold">Protocolo v6.1 · Cloudflare D1</p>
+                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-2 font-bold">Protocolo v6.2 · Sandbox + D1</p>
                 </div>
 
                 <nav class="flex-1 px-4 py-6 space-y-3">
@@ -387,6 +387,12 @@
                                     <i data-lucide="upload-cloud" class="w-5 h-5"></i> Subir JSON Manual
                                     <input type="file" @change="importPoolJSON" accept=".json" class="hidden">
                                 </label>
+
+                                <button @click="openSandboxModal" class="bg-teal-600 hover:bg-teal-500 text-white px-5 py-3 rounded-xl text-sm font-black transition-all shadow-[0_0_15px_rgba(13,148,136,0.4)] flex items-center gap-2.5" title="Abrir Sandbox Inteligente para probar nodos con ipapi.is + IPQS antes de pasarlos a una cuenta o cuarentena">
+                                    <i data-lucide="flask-conical" class="w-5 h-5"></i>
+                                    <span>Sandbox</span>
+                                    <span class="bg-black/30 text-teal-100 text-xs font-mono font-black px-2 py-0.5 rounded-full">{{ verificados.length }}</span>
+                                </button>
                             </div>
 
                             <div class="flex flex-wrap items-center gap-2.5">
@@ -500,7 +506,7 @@
                         </div>
                     </div>
 
-                    <div class="max-h-[45vh] overflow-auto">
+                    <div class="max-h-[68vh] overflow-auto">
                         <table class="w-full text-left border-collapse">
                             <thead class="sticky top-0 z-10 bg-slate-900 shadow-md border-b border-slate-700">
                                 <tr class="text-slate-400 text-[11px] uppercase tracking-widest">
@@ -532,8 +538,8 @@
                                             <button @click="copyToClipboard(node.id, 'Nodo')" class="w-10 h-10 inline-flex items-center justify-center rounded-xl bg-slate-700 text-white hover:bg-slate-600 transition-colors shadow-md" title="Copiar ID">
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
                                             </button>
-                                            <button @click="openVerifyModal(node.id)" class="w-10 h-10 inline-flex items-center justify-center rounded-xl bg-slate-700 text-emerald-400 hover:bg-emerald-600 hover:text-white transition-colors shadow-md" title="Guardar como Verificado (ya probado, bueno)">
-                                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+                                            <button @click="sendToSandbox(node.id)" class="w-10 h-10 inline-flex items-center justify-center rounded-xl bg-teal-900/50 border border-teal-600/50 text-teal-300 hover:bg-teal-600 hover:text-white transition-colors shadow-md" title="Probar en Sandbox Inteligente (copia el ID y abre el probador)">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/></svg>
                                             </button>
                                             <button @click="burnDirectlyFromPool(node.id)" class="w-10 h-10 inline-flex items-center justify-center rounded-xl bg-slate-700 text-rose-400 hover:bg-rose-600 hover:text-white transition-colors shadow-md" title="Enviar a Cuarentena (Papelera)">
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
@@ -548,55 +554,6 @@
                         </table>
                     </div>
 
-                    <!-- ==================== NODOS VERIFICADOS ==================== -->
-                    <div class="p-6 bg-emerald-900/10 border-t-2 border-emerald-700/40 flex flex-col gap-4">
-                        <div class="flex items-center justify-between flex-wrap gap-3">
-                            <h4 class="text-sm font-black text-emerald-400 uppercase tracking-wider flex items-center gap-2">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
-                                Nodos Verificados ({{ verificados.length }}) <span class="font-normal normal-case text-slate-500">— ya probados a mano, listos para asignar</span>
-                            </h4>
-                        </div>
-                        <div class="max-h-[35vh] overflow-auto rounded-xl border border-emerald-700/30">
-                            <table class="w-full text-left border-collapse">
-                                <thead class="sticky top-0 z-10 bg-slate-900 shadow-md border-b border-slate-700">
-                                    <tr class="text-slate-400 text-[11px] uppercase tracking-widest">
-                                        <th class="p-4 font-bold text-center w-[20%]">ID de Nodo</th>
-                                        <th class="p-4 font-bold text-center w-[25%]">Ciudad / ISP</th>
-                                        <th class="p-4 font-bold text-center w-[10%]">Score</th>
-                                        <th class="p-4 font-bold text-center w-[25%]">Nota</th>
-                                        <th class="p-4 font-bold text-center w-[20%]">Acciones</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="text-sm divide-y divide-slate-700/50">
-                                    <tr v-for="node in verificados" :key="node.id" class="hover:bg-slate-700/30 transition-colors">
-                                        <td class="p-3 align-middle text-center"><span class="font-mono font-black text-slate-300 bg-slate-900 border border-slate-600 px-3 py-1.5 rounded-lg text-xs">{{ node.id }}</span></td>
-                                        <td class="p-3 align-middle text-center text-slate-300 font-bold text-sm">
-                                            {{ node.city }}
-                                            <span class="text-[10px] text-slate-500 block uppercase font-black mt-1">{{ node.asn_isp }}</span>
-                                        </td>
-                                        <td class="p-3 align-middle text-center"><span class="inline-flex items-center justify-center px-3 py-1 rounded-full text-xs font-black border bg-emerald-900/30 text-emerald-400 border-emerald-700/50">{{ node.q_score }}</span></td>
-                                        <td class="p-3 align-middle text-center text-slate-400 text-xs italic">{{ node.nota || '—' }}</td>
-                                        <td class="p-3 align-middle text-center">
-                                            <div class="flex items-center justify-center gap-2">
-                                                <button @click="openAccountSelectModal(node.id)" class="w-9 h-9 inline-flex items-center justify-center rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 transition-colors shadow-md" title="Asignar a Cuenta">
-                                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>
-                                                </button>
-                                                <button @click="devolverAlPool(node.id)" class="w-9 h-9 inline-flex items-center justify-center rounded-lg bg-slate-700 text-amber-400 hover:bg-amber-600 hover:text-white transition-colors shadow-md" title="Devolver al Pool">
-                                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-                                                </button>
-                                                <button @click="burnFromVerified(node.id)" class="w-9 h-9 inline-flex items-center justify-center rounded-lg bg-slate-700 text-rose-400 hover:bg-rose-600 hover:text-white transition-colors shadow-md" title="Enviar a Cuarentena">
-                                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                    <tr v-if="verificados.length === 0">
-                                        <td colspan="5" class="p-10 text-center text-slate-500 font-bold">Ningún nodo verificado todavía. Pruébalos y guárdalos con el ícono de bandera en la tabla de arriba.</td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
                 </div>
 
                 <!-- ==================== VISTA: LISTA NEGRA ==================== -->
@@ -722,7 +679,7 @@
         </transition>
 
         <transition name="fade">
-            <div v-if="showAccountSelectModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-6">
+            <div v-if="showAccountSelectModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-[60] p-6">
                 <div class="bg-slate-800 rounded-3xl shadow-2xl w-full max-w-4xl max-h-[80vh] flex flex-col overflow-hidden border border-slate-700">
                     <div class="p-6 border-b border-slate-700 flex justify-between items-center bg-slate-900">
                         <div>
@@ -751,22 +708,168 @@
         </transition>
 
         <transition name="fade">
-            <div v-if="showVerifyModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-6">
-                <div class="bg-slate-800 rounded-3xl shadow-2xl w-full max-w-lg flex flex-col overflow-hidden border border-emerald-700/40">
-                    <div class="p-6 border-b border-slate-700 flex justify-between items-center bg-slate-900">
+            <div v-if="showSandboxModal" class="fixed inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center z-50 p-3 md:p-6">
+                <div class="bg-slate-800 rounded-3xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden border border-teal-600/50">
+                    <!-- HEADER DEL SANDBOX -->
+                    <div class="p-5 md:p-6 border-b border-slate-700 flex flex-wrap justify-between items-center gap-4 bg-slate-900">
                         <div>
-                            <h3 class="text-xl font-black text-white">Guardar como Verificado</h3>
-                            <p v-if="nodeToVerify" class="text-sm font-bold text-emerald-400 mt-1 tracking-wider font-mono">{{ nodeToVerify.id }}</p>
-                            <p v-if="nodeToVerify" class="text-xs text-slate-400 mt-1">{{ nodeToVerify.city }} — {{ nodeToVerify.asn_isp }} — Score {{ nodeToVerify.q_score }}</p>
+                            <h3 class="text-lg md:text-xl font-black text-white flex items-center gap-2.5">
+                                <span class="w-8 h-8 rounded-xl bg-teal-600/30 border border-teal-500/50 text-teal-300 inline-flex items-center justify-center">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/></svg>
+                                </span>
+                                Sandbox Inteligente — Probador de Nodos ({{ verificados.length }})
+                            </h3>
+                            <p class="text-xs text-slate-400 mt-1">
+                                1) Copia el Nodo y conéctate al VPN · 2) Pulsa <strong class="text-teal-300">Detectar IP y Examinar</strong> (chequea /24, ipapi.is e IPQS ahorrando créditos) · 3) Quema o Pasa a Cuenta con todo ya cargado.
+                            </p>
                         </div>
-                        <button @click="showVerifyModal = false" class="w-10 h-10 bg-slate-800 hover:bg-rose-500 hover:text-white text-slate-400 rounded-xl transition-colors flex items-center justify-center">
+                        <button @click="showSandboxModal = false" class="w-10 h-10 bg-slate-800 hover:bg-rose-500 hover:text-white text-slate-400 rounded-xl transition-colors flex items-center justify-center shrink-0">
                             <i data-lucide="x" class="w-5 h-5"></i>
                         </button>
                     </div>
-                    <div class="p-6 bg-slate-900/50 flex flex-col gap-4">
-                        <label class="text-xs font-bold text-slate-400 uppercase tracking-wider">Nota (opcional)</label>
-                        <textarea v-model="notaVerificacion" rows="3" placeholder="Ej. probado el 20/09, funcionó perfecto..." class="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-sm text-white outline-none focus:border-emerald-500 transition-colors resize-none"></textarea>
-                        <button @click="confirmSaveVerified" class="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-3 rounded-xl text-sm font-black transition-all shadow-md">Guardar en Verificados</button>
+
+                    <!-- BARRA RÁPIDA: AGREGAR NODO MANUAL AL SANDBOX -->
+                    <div class="px-5 py-3.5 bg-slate-900/70 border-b border-slate-700/80 flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-2 flex-1 min-w-[240px]">
+                            <input
+                                type="text"
+                                v-model="sandboxManualNodeId"
+                                @keydown.enter.prevent="addManualNodeToSandbox"
+                                maxlength="14"
+                                placeholder="Pegar Nodo ID manual (ej. 0xb5c4f63e2387)..."
+                                class="flex-1 bg-slate-950 border border-slate-700 focus:border-teal-500 rounded-xl px-3.5 py-2 text-xs font-mono font-bold text-white outline-none"
+                            >
+                            <button @click="addManualNodeToSandbox" class="px-4 py-2 rounded-xl bg-slate-700 hover:bg-teal-600 text-white text-xs font-black transition-colors shrink-0">
+                                + Agregar
+                            </button>
+                        </div>
+                        <div class="flex items-center gap-3 text-[11px] font-mono font-bold text-slate-400">
+                            <span>IPQS hoy: <strong :class="quotaState.used >= IPQS_DAILY_LIMIT ? 'text-rose-400' : 'text-teal-400'">{{ quotaState.used }}/{{ IPQS_DAILY_LIMIT }}</strong></span>
+                            <span class="text-slate-600">|</span>
+                            <span>ipapi.is: <strong :class="ipapiQuotaState.used >= 900 ? 'text-rose-400' : 'text-sky-400'">{{ ipapiQuotaState.used }}/{{ IPAPI_DAILY_LIMIT }}</strong></span>
+                        </div>
+                    </div>
+
+                    <!-- LISTA DE NODOS EN SANDBOX -->
+                    <div class="flex-1 overflow-auto p-4 md:p-6 bg-slate-900/40 space-y-4">
+                        <div v-if="verificados.length === 0" class="py-16 text-center border-2 border-dashed border-slate-700 rounded-2xl px-6">
+                            <p class="text-slate-400 font-bold text-base">Tu Sandbox está vacío.</p>
+                            <p class="text-xs text-slate-500 mt-2">Haz clic en el ícono de matraz <strong class="text-teal-400">🧪</strong> en cualquier nodo del Radar Mysterium (o pega un Nodo ID arriba) para probarlo aquí.</p>
+                        </div>
+
+                        <div
+                            v-for="node in verificados"
+                            :key="node.id"
+                            class="bg-slate-900 rounded-2xl border p-4 md:p-5 shadow-lg transition-all space-y-4"
+                            :class="isSandboxNodeBurned(node) ? 'border-rose-600/70 bg-rose-950/15' : (isSandboxNodeClean(node) ? 'border-emerald-600/70 bg-emerald-950/10' : 'border-slate-700')"
+                        >
+                            <!-- FILA SUPERIOR: NODO + CIUDAD + ISP + ACCIÓN PRINCIPAL -->
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <div class="flex flex-wrap items-center gap-2.5">
+                                    <button @click="copyToClipboard(node.id, 'Nodo')" class="font-mono font-black text-sm text-indigo-300 bg-slate-950 hover:bg-indigo-600 hover:text-white border border-indigo-700/60 px-3.5 py-1.5 rounded-xl transition-colors flex items-center gap-2" title="Clic para copiar Nodo ID y conectarte en Mysterium">
+                                        <span>{{ node.id }}</span>
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                                    </button>
+
+                                    <span class="text-xs font-bold text-slate-200">{{ node.city || 'Ciudad desconocida' }}</span>
+                                    <span v-if="node.city && cuentasEnCiudad(node.city) > 0" :class="cuentasEnCiudad(node.city) >= maxPorCiudad ? 'bg-rose-900/40 text-rose-300 border-rose-700/60' : 'bg-amber-900/30 text-amber-300 border-amber-700/60'" class="px-2 py-0.5 rounded-full text-[10px] font-black border">
+                                        {{ cuentasEnCiudad(node.city) }}/{{ maxPorCiudad }} en ciudad
+                                    </span>
+                                    <span v-if="node.q_score" class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-900/30 text-emerald-400 border border-emerald-700/50">
+                                        Score {{ node.q_score }}
+                                    </span>
+                                    <span class="text-[11px] font-bold text-slate-500 uppercase">{{ node.asn_isp || '' }}</span>
+                                </div>
+
+                                <button
+                                    @click="runSandboxSmartScan(node)"
+                                    :disabled="sandboxTestingId === node.id"
+                                    :class="sandboxTestingId === node.id ? 'opacity-60 cursor-not-allowed' : 'hover:bg-teal-500'"
+                                    class="px-4 py-2 rounded-xl bg-teal-600 text-white text-xs font-black transition-all shadow-md shadow-teal-600/25 flex items-center gap-2"
+                                    title="Detecta tu IP actual conectada al VPN, revisa choque /24, ISP/Región, ipapi.is y (si sale limpia) IPQS"
+                                >
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                                    {{ sandboxTestingId === node.id ? 'Examinando...' : 'Detectar IP y Examinar' }}
+                                </button>
+                            </div>
+
+                            <!-- FILA MEDIA: IP DETECTADA + REGIÓN + ISP + VEREDICTOS IPAPI / IPQS -->
+                            <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center bg-slate-950/70 rounded-xl p-3 border border-slate-800">
+                                <!-- IP -->
+                                <div class="md:col-span-3 flex items-center gap-1.5">
+                                    <input
+                                        v-model="node.ip"
+                                        placeholder="IP sin detectar..."
+                                        class="w-full bg-slate-900 border border-slate-700 focus:border-teal-500 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-white text-center outline-none"
+                                    >
+                                    <button v-if="node.ip" @click="copyToClipboard(node.ip, 'IP')" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-indigo-600 text-slate-300 flex items-center justify-center shrink-0" title="Copiar IP">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                                    </button>
+                                </div>
+
+                                <!-- REGIÓN / ISP / CHOQUE /24 -->
+                                <div class="md:col-span-4 flex flex-wrap items-center gap-1.5 text-[10px] font-black uppercase">
+                                    <span v-if="hasSandboxIpCollision(node.ip)" class="px-2.5 py-1 rounded-full bg-rose-600/30 text-rose-300 border border-rose-500/60 animate-pulse">
+                                        ⚠️ CHOQUE /24
+                                    </span>
+                                    <span v-if="node.county && node.county !== 'Desconocido'" class="px-2.5 py-1 rounded-full bg-purple-900/50 text-purple-300 border border-purple-700/50 truncate max-w-[150px]" :title="node.county">
+                                        {{ node.county }}
+                                    </span>
+                                    <span v-if="node.detectedIsp && node.detectedIsp !== 'Desconocido'" class="px-2.5 py-1 rounded-full bg-indigo-900/50 text-indigo-300 border border-indigo-700/50 truncate max-w-[140px]" :title="node.detectedIsp">
+                                        {{ node.detectedIsp }}
+                                    </span>
+                                    <span v-if="!node.ip" class="text-slate-600 font-bold normal-case">Conéctate al nodo y pulsa "Detectar IP y Examinar"</span>
+                                </div>
+
+                                <!-- RESULTADOS API (IPAPI.IS + IPQS) -->
+                                <div class="md:col-span-5 flex flex-wrap items-center justify-start md:justify-end gap-2">
+                                    <!-- ipapi.is -->
+                                    <button
+                                        v-if="isValidIpForRisk(node.ip)"
+                                        @click="analyzeSandboxIpapi(node)"
+                                        :disabled="sandboxTestingId === node.id"
+                                        class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider border transition-opacity hover:opacity-85"
+                                        :class="!node.ipapi ? 'bg-sky-900/40 text-sky-300 border-sky-700/60' : (node.ipapi.level === 'danger' ? 'bg-rose-900/60 text-rose-200 border-rose-600' : (node.ipapi.level === 'warn' ? 'bg-amber-900/50 text-amber-200 border-amber-600' : 'bg-emerald-900/50 text-emerald-300 border-emerald-600'))"
+                                        :title="node.ipapi ? ('ipapi.is · Tipo: ' + (node.ipapi.companyType || 'isp') + (node.ipapi.abuserScore ? ' · Abuser: ' + node.ipapi.abuserScore : '') + (node.ipapi.vpnLastSeen ? ' · Vista: ' + node.ipapi.vpnLastSeen : '') + ' · Clic para re-analizar') : 'Consultar en ipapi.is'"
+                                    >
+                                        ipapi: {{ node.ipapi ? node.ipapi.label : 'ANALIZAR' }}
+                                    </button>
+
+                                    <!-- IPQS -->
+                                    <button
+                                        v-if="isValidIpForRisk(node.ip)"
+                                        @click="analyzeSandboxIpqs(node)"
+                                        :disabled="sandboxTestingId === node.id"
+                                        class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider border transition-opacity hover:opacity-85"
+                                        :class="!node.ipqs ? 'bg-teal-900/40 text-teal-300 border-teal-700/60' : (isIpqsBurned(node.ipqs) ? 'bg-rose-900/60 text-rose-200 border-rose-600' : (node.ipqs.score >= 40 ? 'bg-amber-900/50 text-amber-200 border-amber-600' : 'bg-emerald-900/50 text-emerald-300 border-emerald-600'))"
+                                        :title="node.ipqs ? ('IPQS · Abuso: ' + (node.ipqs.recentAbuse ? 'Sí' : 'No') + ' · Bot: ' + (node.ipqs.botStatus ? 'Sí' : 'No') + ' · Clic para re-analizar (1 crédito)') : 'Consultar en IPQualityScore (1 crédito)'"
+                                    >
+                                        IPQS: {{ node.ipqs ? (node.ipqs.score + '/100 · ' + node.ipqs.label) : (node.ipapi && node.ipapi.level === 'danger' ? 'AHORRADO' : 'ANALIZAR') }}
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- FILA INFERIOR: NOTA + BOTONES DE DECISIÓN (CUENTA / CUARENTENA / POOL) -->
+                            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                                <input
+                                    type="text"
+                                    v-model="node.nota"
+                                    placeholder="Nota opcional (ej. rápido, baja latencia)..."
+                                    class="flex-1 min-w-[180px] bg-transparent border border-slate-800 focus:border-slate-600 rounded-lg px-3 py-1.5 text-xs text-slate-300 placeholder-slate-600 outline-none"
+                                >
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <button @click="devolverAlPool(node.id)" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-amber-600 text-slate-300 hover:text-white text-xs font-bold border border-slate-700 transition-colors" title="Devolver al Radar Mysterium">
+                                        ↩ Pool
+                                    </button>
+                                    <button @click="burnFromVerified(node.id)" class="px-4 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white text-xs font-black border border-rose-600/50 transition-colors flex items-center gap-1.5" title="Enviar directo a Zona Cuarentena">
+                                        🔥 Quemar a Cuarentena
+                                    </button>
+                                    <button @click="openAccountSelectModal(node.id)" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black shadow-md shadow-indigo-500/25 transition-colors flex items-center gap-1.5" title="Asignar este nodo (con su IP y puntajes ya analizados) a una cuenta">
+                                        ✓ Pasar a Cuenta
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1070,9 +1173,9 @@ createApp({
         const nodosVistosApi = ref([]);
         const showArchivedQuarantine = ref(false);
 
-        const showVerifyModal = ref(false);
-        const nodeToVerify = ref(null);
-        const notaVerificacion = ref('');
+        const showSandboxModal = ref(false);
+        const sandboxTestingId = ref(null);
+        const sandboxManualNodeId = ref('');
 
         const showEncuestasModal = ref(false);
         const encuestasBloqueadas = ref([]);
@@ -2401,36 +2504,257 @@ createApp({
             }
         };
 
-        // --- NODOS VERIFICADOS ---
-        const openVerifyModal = (nodeId) => {
-            const nodo = pool.value.find(n => n.id === nodeId);
-            if (!nodo) return;
-            nodeToVerify.value = nodo;
-            notaVerificacion.value = '';
-            showVerifyModal.value = true;
+        // --- SANDBOX INTELIGENTE (PROBADOR DE NODOS EN MODAL) ---
+        const openSandboxModal = () => {
+            showSandboxModal.value = true;
             reinitIcons();
         };
 
-        const confirmSaveVerified = () => {
-            if (!nodeToVerify.value) return;
-            const nodo = nodeToVerify.value;
-            if (!verificados.value.some(v => v.id === nodo.id)) {
+        const sendToSandbox = (nodeId) => {
+            const cleanId = normalizeNodeId(nodeId);
+            if (!cleanId) return;
+            const existing = verificados.value.find(v => v.id === cleanId);
+            if (!existing) {
+                const nodo = pool.value.find(n => n.id === cleanId);
+                if (!nodo) return;
                 verificados.value.unshift({
                     ...nodo,
-                    nota: notaVerificacion.value.trim(),
+                    ip: '',
+                    county: 'Desconocido',
+                    detectedIsp: 'Desconocido',
+                    ipqs: null,
+                    ipapi: null,
+                    nota: '',
                     fechaGuardado: new Date().toISOString()
                 });
+                pool.value = pool.value.filter(n => n.id !== cleanId);
             }
-            pool.value = pool.value.filter(n => n.id !== nodo.id);
-            showVerifyModal.value = false;
-            showStatus(`Nodo ${nodo.id} guardado en Verificados.`);
+            copyToClipboard(cleanId, 'Nodo');
+            showSandboxModal.value = true;
+            reinitIcons();
+        };
+
+        const addManualNodeToSandbox = () => {
+            const cleanId = normalizeNodeId(sandboxManualNodeId.value);
+            if (!cleanId || cleanId.length < 6) {
+                alert('Ingresa un Nodo ID válido (ej. 0xb5c4f63e2387).');
+                return;
+            }
+            if (verificados.value.some(v => v.id === cleanId)) {
+                showStatus(`El nodo ${cleanId} ya está en el Sandbox.`);
+                sandboxManualNodeId.value = '';
+                return;
+            }
+            const fromPool = pool.value.find(n => n.id === cleanId);
+            if (fromPool) {
+                sendToSandbox(cleanId);
+            } else {
+                verificados.value.unshift({
+                    id: cleanId,
+                    city: 'Manual',
+                    region: 'england',
+                    asn: '',
+                    isp: 'Manual',
+                    asn_isp: 'Ingreso Manual',
+                    ispType: 'Hogar',
+                    q_score: '',
+                    ip: '',
+                    county: 'Desconocido',
+                    detectedIsp: 'Desconocido',
+                    ipqs: null,
+                    ipapi: null,
+                    nota: '',
+                    fechaGuardado: new Date().toISOString()
+                });
+                copyToClipboard(cleanId, 'Nodo');
+                showStatus(`Nodo ${cleanId} agregado al Sandbox y copiado.`);
+            }
+            sandboxManualNodeId.value = '';
+            reinitIcons();
+        };
+
+        const hasSandboxIpCollision = (ip) => {
+            const curIp = (ip || '').trim();
+            if (!isValidIpForRisk(curIp)) return false;
+            const octCur = curIp.split('.');
+            if (octCur.length !== 4) return false;
+            return accounts.value.some(acc => {
+                const accIp = (acc.ip || '').trim();
+                if (!isValidIpForRisk(accIp)) return false;
+                const octAcc = accIp.split('.');
+                return octAcc.length === 4 && octCur[0] === octAcc[0] && octCur[1] === octAcc[1] && octCur[2] === octAcc[2];
+            });
+        };
+
+        const isSandboxNodeBurned = (node) => {
+            if (!node) return false;
+            if (hasSandboxIpCollision(node.ip)) return true;
+            if (node.ipapi && node.ipapi.level === 'danger') return true;
+            if (node.ipqs && isIpqsBurned(node.ipqs)) return true;
+            return false;
+        };
+
+        const isSandboxNodeClean = (node) => {
+            if (!node || !isValidIpForRisk(node.ip)) return false;
+            if (isSandboxNodeBurned(node)) return false;
+            return Boolean(node.ipqs && !isIpqsBurned(node.ipqs) && (!node.ipapi || node.ipapi.level !== 'danger'));
+        };
+
+        const analyzeSandboxIpapi = async (node, silent = false) => {
+            if (!node || !isValidIpForRisk(node.ip)) return null;
+            syncDailyQuotaDate();
+            if (ipapiQuotaState.value.used >= IPAPI_DAILY_LIMIT) {
+                if (!silent) alert('⚠️ Alcanzaste el límite diario de 1,000 consultas en ipapi.is.');
+                return null;
+            }
+            const ipClean = node.ip.trim();
+            try {
+                const res = await fetch(`${ALIENS_API_URL}/ip-check?service=ipapi&ip=${encodeURIComponent(ipClean)}`, {
+                    method: 'GET',
+                    headers: { 'x-aliens-pass': authPassword.value }
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (!data || data.error) throw new Error((data && data.error) || 'Respuesta inválida de ipapi.is');
+                if (typeof data.is_proxy === 'undefined' && typeof data.is_vpn === 'undefined') {
+                    throw new Error('Falta IPAPI_KEY en Secrets de Cloudflare.');
+                }
+
+                incrementIpapiQuota();
+                const isTor = Boolean(data.is_tor);
+                const isVpn = Boolean(data.is_vpn);
+                const isProxy = Boolean(data.is_proxy);
+                const isDatacenter = Boolean(data.is_datacenter);
+                const isAbuser = Boolean(data.is_abuser);
+                const isMobile = Boolean(data.is_mobile);
+                const companyType = (data.company && data.company.type) || (data.asn && data.asn.type) || 'isp';
+                const abuserScore = (data.company && data.company.abuser_score) || (data.asn && data.asn.abuser_score) || '';
+                const vpnService = (data.vpn && data.vpn.service) || '';
+                const vpnLastSeen = (data.vpn && data.vpn.last_seen_str) ? String(data.vpn.last_seen_str).slice(0, 10) : '';
+
+                let label = 'LIMPIA';
+                let level = 'clean';
+                if (isTor) { label = 'TOR'; level = 'danger'; }
+                else if (isVpn) { label = vpnService ? `VPN (${vpnService})` : 'VPN'; level = 'danger'; }
+                else if (isProxy) { label = 'PROXY'; level = 'danger'; }
+                else if (isDatacenter) { label = 'DATACENTER'; level = 'danger'; }
+                else if (isAbuser) { label = 'ABUSER'; level = 'danger'; }
+                else if (/\b(high|very high)\b/i.test(abuserScore)) { label = 'RIESGO ALTO'; level = 'danger'; }
+                else if (/\belevated\b/i.test(abuserScore)) { label = 'ELEVADO'; level = 'warn'; }
+
+                node.ipapi = {
+                    label, level, isTor, isVpn, isProxy, isDatacenter, isAbuser, isMobile,
+                    companyType, abuserScore, vpnService, vpnLastSeen, checkedAt: Date.now()
+                };
+                if (!silent) showStatus(`Sandbox ipapi.is (${node.id}): ${label}`, 3500);
+                return node.ipapi;
+            } catch (err) {
+                if (!silent) alert(`🚫 Error en ipapi.is para ${ipClean}:\n\n${err.message}`);
+                return null;
+            }
+        };
+
+        const analyzeSandboxIpqs = async (node, silent = false) => {
+            if (!node || !isValidIpForRisk(node.ip)) return null;
+            syncDailyQuotaDate();
+            if (quotaState.value.used >= IPQS_DAILY_LIMIT) {
+                if (!silent) alert('⚠️ Alcanzaste el límite diario de 35 consultas en IPQualityScore.');
+                return null;
+            }
+            const ipClean = node.ip.trim();
+            try {
+                const res = await fetch(`${ALIENS_API_URL}/ip-check?service=ipqs&ip=${encodeURIComponent(ipClean)}`, {
+                    method: 'GET',
+                    headers: { 'x-aliens-pass': authPassword.value }
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (!data || data.success === false) {
+                    throw new Error((data && (data.message || data.error)) || 'Respuesta inválida de IPQS');
+                }
+
+                incrementDailyQuota();
+                const score = Number(data.fraud_score || 0);
+                const isTor = Boolean(data.tor || data.active_tor);
+                const isVpn = Boolean(data.vpn || data.active_vpn);
+                const isProxy = Boolean(data.proxy);
+                const recentAbuse = Boolean(data.recent_abuse);
+                const botStatus = Boolean(data.bot_status);
+
+                let label = 'LIMPIA';
+                if (isTor) label = 'TOR';
+                else if (isVpn) label = 'VPN';
+                else if (isProxy) label = 'PROXY';
+                else if (score >= 75) label = 'RIESGO';
+                else if (score >= 40) label = 'MEDIA';
+
+                node.ipqs = {
+                    score, label, proxy: isProxy, vpn: isVpn, tor: isTor,
+                    recentAbuse, botStatus, checkedAt: Date.now()
+                };
+                if (!silent) showStatus(`Sandbox IPQS (${node.id}): ${score}/100 · ${label}`, 3500);
+                return node.ipqs;
+            } catch (err) {
+                if (!silent) alert(`🚫 Error en IPQS para ${ipClean}:\n\n${err.message}`);
+                return null;
+            }
+        };
+
+        const runSandboxSmartScan = async (node) => {
+            if (!node || sandboxTestingId.value) return;
+            sandboxTestingId.value = node.id;
+            showStatus(`Detectando IP conectada para ${node.id}...`, 0);
+
+            try {
+                const res = await fetch('https://api.ipify.org?format=json', { cache: 'no-store' });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                node.ip = data.ip;
+                node.ipqs = null;
+                node.ipapi = null;
+
+                // Enriquecer ISP y Región Local
+                const tempObj = { ip: node.ip, isp: 'Desconocido', county: 'Desconocido' };
+                await fetchSingleISP(tempObj);
+                node.detectedIsp = tempObj.isp;
+                node.county = tempObj.county;
+
+                // 1) Primer filtro gratis masivo: ipapi.is
+                showStatus(`Analizando ${node.ip} en ipapi.is...`, 0);
+                const ipapiRes = await analyzeSandboxIpapi(node, true);
+
+                // Si ipapi.is ya la quemó (ej. VPN Mysterium / PROXY / DATACENTER), ahorramos tu crédito de IPQS
+                if (ipapiRes && ipapiRes.level === 'danger') {
+                    showStatus(`🔥 ${node.id} quemado por ipapi.is (${ipapiRes.label}) — crédito IPQS ahorrado.`, 5000);
+                    return;
+                }
+
+                // 2) Segundo filtro estricto: IPQS (solo si pasó ipapi.is)
+                showStatus(`Pasó ipapi.is ✓ · Analizando ${node.ip} en IPQS...`, 0);
+                const ipqsRes = await analyzeSandboxIpqs(node, true);
+
+                if (hasSandboxIpCollision(node.ip)) {
+                    showStatus(`⚠️ Choque /24 detectado en ${node.ip} con otra cuenta activa.`, 5500);
+                } else if (ipqsRes && isIpqsBurned(ipqsRes)) {
+                    showStatus(`🔥 ${node.id} quemado en IPQS (${ipqsRes.score}/100 · ${ipqsRes.label}).`, 5000);
+                } else if (ipqsRes) {
+                    showStatus(`✅ ${node.id} LIMPIO (${ipqsRes.score}/100) — listo para pasar a una cuenta.`, 5000);
+                } else {
+                    showStatus(`Análisis parcial completado para ${node.id}.`, 4000);
+                }
+            } catch (err) {
+                alert(`🚫 Error detectando IP en el Sandbox:\n\n${err.message}`);
+                showStatus('');
+            } finally {
+                sandboxTestingId.value = null;
+            }
         };
 
         const devolverAlPool = (nodeId) => {
             const nodo = verificados.value.find(n => n.id === nodeId);
             if (!nodo) return;
-            const { nota, fechaGuardado, ...nodoLimpio } = nodo;
-            if (!pool.value.some(n => n.id === nodoLimpio.id)) {
+            const { nota, fechaGuardado, ip, county, detectedIsp, ipqs, ipapi, ...nodoLimpio } = nodo;
+            if (nodoLimpio.asn && !pool.value.some(n => n.id === nodoLimpio.id)) {
                 pool.value.unshift(nodoLimpio);
             }
             verificados.value = verificados.value.filter(n => n.id !== nodeId);
@@ -2439,10 +2763,12 @@ createApp({
 
         const burnFromVerified = (nodeId) => {
             const cleanId = normalizeNodeId(nodeId);
-            if (cleanId && !blacklist.value.includes(cleanId)) {
-                blacklist.value.unshift(cleanId);
+            if (cleanId) {
+                if (!blacklist.value.includes(cleanId)) {
+                    blacklist.value.unshift(cleanId);
+                }
                 verificados.value = verificados.value.filter(n => n.id !== cleanId);
-                showStatus(`Nodo ${cleanId} enviado a cuarentena desde Verificados.`);
+                showStatus(`🔥 Nodo ${cleanId} enviado a Cuarentena.`);
             }
         };
 
@@ -2475,19 +2801,25 @@ createApp({
                 const seguro = confirm(`⚠️ Ya hay ${yaHayEnEsaCiudad} cuenta(s) en "${nodeToAssignCity.value}" (tope: ${maxPorCiudad.value}).\n\nPara mayor seguridad entre cuentas, se recomienda no repetir localización.\n\n¿Asignar de todas formas?`);
                 if (!seguro) return;
             }
+            const sandboxNode = verificados.value.find(n => n.id === nodeToAssign.value);
             acc.nodeId = nodeToAssign.value;
             acc.city = nodeToAssignCity.value;
-            acc.ip = '';
-            acc.isp = 'Desconocido';
-            acc.county = 'Desconocido';
+            acc.ip = (sandboxNode && isValidIpForRisk(sandboxNode.ip)) ? sandboxNode.ip.trim() : '';
+            acc.isp = (sandboxNode && sandboxNode.detectedIsp && sandboxNode.detectedIsp !== 'Desconocido') ? sandboxNode.detectedIsp : 'Desconocido';
+            acc.county = (sandboxNode && sandboxNode.county && sandboxNode.county !== 'Desconocido') ? sandboxNode.county : 'Desconocido';
             acc.previousIp = null;
-            acc.ipqs = null;
-            acc.ipapi = null;
+            acc.ipqs = (sandboxNode && sandboxNode.ipqs) ? { ...sandboxNode.ipqs } : null;
+            acc.ipapi = (sandboxNode && sandboxNode.ipapi) ? { ...sandboxNode.ipapi } : null;
             showAccountSelectModal.value = false;
-            showStatus(`Nodo asignado con éxito a ${acc.name}`);
+            if (sandboxNode) {
+                showStatus(`✅ Nodo + análisis del Sandbox pasados a ${acc.name}`, 4500);
+            } else {
+                showStatus(`Nodo asignado con éxito a ${acc.name}`);
+            }
 
             pool.value = pool.value.filter(n => n.id !== nodeToAssign.value);
             verificados.value = verificados.value.filter(n => n.id !== nodeToAssign.value);
+            updateCharts();
         };
 
         const togglePoolSort = (field) => {
@@ -2896,7 +3228,7 @@ createApp({
             downloadBackup, restoreBackup, isFetchingPool,
             maxPorCiudad, cityCounts, cuentasEnCiudad,
             blacklistActivos, blacklistArchivados, showArchivedQuarantine, toggleArchivedQuarantine, exportQuarantineExcel,
-            verificados, showVerifyModal, nodeToVerify, notaVerificacion, openVerifyModal, confirmSaveVerified, devolverAlPool, burnFromVerified,
+            verificados, showSandboxModal, sandboxTestingId, sandboxManualNodeId, openSandboxModal, sendToSandbox, addManualNodeToSandbox, hasSandboxIpCollision, isSandboxNodeBurned, isSandboxNodeClean, analyzeSandboxIpapi, analyzeSandboxIpqs, runSandboxSmartScan, devolverAlPool, burnFromVerified,
             showEncuestasModal, encuestasBloqueadas, encuestaBusqueda, bulkEncuestasText,
             openEncuestasModal, resultadosBusquedaEncuesta, cargarCodigosEncuesta, eliminarCodigoEncuesta, eliminarTodasEncuestas
         };

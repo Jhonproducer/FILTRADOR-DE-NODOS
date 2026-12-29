@@ -83,7 +83,7 @@
                         </svg>
                     </div>
                     <h1 class="text-xl font-black tracking-widest text-white">ALIENS<span class="text-indigo-500">.sys</span></h1>
-                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-1.5 font-bold">v7.0 · Cloudflare D1 · VET</p>
+                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-1.5 font-bold">v8.0 · ipapi.is · VET</p>
                 </div>
 
                 <nav class="flex-1 px-3 py-4 space-y-2">
@@ -100,8 +100,7 @@
                             <i data-lucide="radar" class="w-4 h-4 shrink-0"></i>
                             <span class="truncate">Radar Mysterium</span>
                         </div>
-                        <span v-if="newUnanalyzedCount > 0" class="bg-cyan-500 text-slate-950 text-[10px] font-black px-2 py-0.5 rounded-full shrink-0" :title="newUnanalyzedCount + ' nuevo(s) en la última extracción sin analizar'">+{{ newUnanalyzedCount }}</span>
-                        <span v-else-if="unanalyzedPoolCount > 0" class="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-black px-2 py-0.5 rounded-full shrink-0" :title="unanalyzedPoolCount + ' nodo(s) pendientes de analizar con el script'">{{ unanalyzedPoolCount }}</span>
+                        <span v-if="unanalyzedPoolCount > 0" class="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-black px-2 py-0.5 rounded-full shrink-0" :title="unanalyzedPoolCount + ' nodo(s) sin analizar aún en Logs'">{{ unanalyzedPoolCount }}</span>
                     </button>
                     <button @click="selectTab('logs')" :class="{'bg-indigo-600 text-white shadow-lg': currentTab === 'logs', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'logs'}" class="w-full flex justify-between items-center gap-2 px-4 py-3.5 rounded-xl text-sm font-bold transition-all duration-200">
                         <div class="flex items-center gap-3 min-w-0">
@@ -109,7 +108,7 @@
                             <span class="truncate">Logs</span>
                         </div>
                         <div class="flex items-center gap-1 shrink-0">
-                            <span v-if="logCounts.limpia > 0" class="bg-emerald-500 text-slate-950 text-[10px] font-black px-1.5 py-0.5 rounded-full" title="Nodos limpios (sin alertas)">{{ logCounts.limpia }}</span>
+                            <span v-if="logCounts.limpiaIsp > 0" class="bg-emerald-500 text-slate-950 text-[10px] font-black px-1.5 py-0.5 rounded-full" title="Nodos residenciales puros (LIMPIA · isp)">{{ logCounts.limpiaIsp }}</span>
                             <span v-if="nodeLogs.length" class="bg-slate-700 text-slate-200 text-[10px] font-black px-2 py-0.5 rounded-full">{{ nodeLogs.length }}</span>
                         </div>
                     </button>
@@ -129,26 +128,16 @@
                     </button>
                 </nav>
 
-                <!-- PANEL DE AUTOMATIZACIÓN EN SIDEBAR -->
+                <!-- PANEL DE AUTOMATIZACIÓN Y CUOTA EN SIDEBAR -->
                 <div class="p-4 border-t border-slate-800 bg-slate-950/60 space-y-2.5 text-xs shrink-0">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="text-slate-400 font-bold">Auto Nodos (10m)</span>
+                        <span class="text-slate-400 font-bold">Auto Radar (10m)</span>
                         <button @click="toggleAutoNodes" :class="autoNodesEnabled ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400'" class="px-2.5 py-1 rounded-lg font-black text-[10px] transition-colors shrink-0">
                             {{ autoNodesEnabled ? 'ON' : 'OFF' }}
                         </button>
                     </div>
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-slate-400 font-bold" :title="'Solo vigila IPs limpias (' + monitoredCleanAccounts.length + ' activas) cada ~' + dynamicIpCooldownMinutes + ' min · Tope auto: ' + IPQS_AUTO_BUDGET + '/día'">Auto IPQS (Limpias)</span>
-                        <button @click="toggleAutoIp" :class="autoIpEnabled ? 'bg-teal-600 text-white' : 'bg-slate-800 text-slate-400'" class="px-2.5 py-1 rounded-lg font-black text-[10px] transition-colors shrink-0">
-                            {{ autoIpEnabled ? 'ON · ' + dynamicIpCooldownMinutes + 'm' : 'OFF' }}
-                        </button>
-                    </div>
                     <div class="pt-1 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
-                        <span class="text-slate-500 font-bold" title="25 reservadas para auto-vigilancia + 10 libres para tus clics manuales (reinicio 12:00 a. m. VET)">IPQS Hoy (25+10):</span>
-                        <span class="font-mono font-black" :class="quotaState.used >= IPQS_AUTO_BUDGET ? 'text-rose-400' : 'text-teal-400'">{{ quotaState.used }} / {{ IPQS_DAILY_LIMIT }}</span>
-                    </div>
-                    <div class="flex items-center justify-between text-[11px]">
-                        <span class="text-slate-500 font-bold" title="Cuota diaria de ipapi.is (reinicio horario Venezuela)">ipapi.is Hoy:</span>
+                        <span class="text-slate-500 font-bold" title="Cuota diaria gratis de ipapi.is (reinicio 12:00 a. m. VET)">ipapi.is Hoy:</span>
                         <span class="font-mono font-black" :class="ipapiQuotaState.used >= 900 ? 'text-rose-400' : 'text-sky-400'">{{ ipapiQuotaState.used }} / {{ IPAPI_DAILY_LIMIT }}</span>
                     </div>
                 </div>
@@ -208,15 +197,15 @@
 
             <div class="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-5 lg:p-6">
 
-                <!-- ALERTA DE IPs QUE SE QUEMARON EN SEGUNDO PLANO -->
+                <!-- ALERTA DE IPs QUE CAMBIARON A RIESGO EN IPAPI.IS -->
                 <div v-if="burnedAlerts.length > 0" class="mb-6 bg-rose-950/70 border border-rose-600/60 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4 shadow-lg">
                     <div class="flex items-center gap-3">
-                        <span class="w-9 h-9 rounded-xl bg-rose-600/30 text-rose-400 flex items-center justify-center font-black">🚨</span>
+                        <span class="w-9 h-9 rounded-xl bg-rose-600/30 text-rose-400 flex items-center justify-center font-black">!</span>
                         <div>
-                            <p class="text-xs font-black text-rose-300 uppercase tracking-wider">Alerta IPQS — IP(s) limpias que se quemaron</p>
+                            <p class="text-xs font-black text-rose-300 uppercase tracking-wider">Alerta ipapi.is — IP(s) marcadas como VPN/Proxy</p>
                             <p class="text-xs text-rose-200/90 mt-0.5">
                                 <span v-for="(al, idx) in burnedAlerts" :key="al.uid + al.ip">
-                                    <strong>{{ al.name }}</strong> ({{ al.ip }} → {{ al.score }}/100 {{ al.label }})<span v-if="idx < burnedAlerts.length - 1"> · </span>
+                                    <strong>{{ al.name }}</strong> ({{ al.ip }} → {{ al.label }})<span v-if="idx < burnedAlerts.length - 1"> · </span>
                                 </span>
                             </p>
                         </div>
@@ -292,9 +281,6 @@
                             <button @click="showBulkLoadModal = true" class="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-lg flex items-center gap-2 shadow-indigo-500/20">
                                 <i data-lucide="clipboard-paste" class="w-4 h-4"></i> Carga Masiva (Bulk)
                             </button>
-                            <button @click="analyzeAllPendingRisk" :disabled="isScanningRisk" :class="isScanningRisk ? 'opacity-50 cursor-not-allowed' : 'hover:bg-teal-500'" class="bg-teal-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-lg flex items-center gap-2 shadow-teal-500/20" title="Analiza cuentas pendientes en IPQS; si todas ya tienen puntaje, te permite re-escanear las IPs limpias/medias">
-                                <i data-lucide="shield-check" class="w-4 h-4"></i> {{ isScanningRisk ? 'Analizando...' : 'Analizar IPQS' }}
-                            </button>
                             <button @click="analyzeAllPendingIpapi" :disabled="isScanningIpapi" :class="isScanningIpapi ? 'opacity-50 cursor-not-allowed' : 'hover:bg-sky-500'" class="bg-sky-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-lg flex items-center gap-2 shadow-sky-500/20" title="Analiza cuentas pendientes en ipapi.is; si todas ya están chequeadas, te permite re-escanearlas todas (1,000/día)">
                                 <i data-lucide="scan-search" class="w-4 h-4"></i> {{ isScanningIpapi ? 'Analizando...' : 'Analizar ipapi.is' }}
                             </button>
@@ -308,19 +294,18 @@
                         </div>
                     </div>
                     <div class="w-full overflow-x-auto max-h-[72dvh] overflow-y-auto">
-                        <table class="w-full text-left border-collapse min-w-[1180px]">
+                        <table class="w-full text-left border-collapse min-w-[1020px]">
                             <thead class="sticky top-0 z-10 bg-slate-900 shadow-md border-b border-slate-700">
                                 <tr class="text-slate-400 text-[11px] uppercase tracking-widest">
-                                    <th class="p-4 font-bold w-[8%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('name')">Cuenta <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-4 font-bold w-[8%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('fecha')">Fecha <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-4 font-bold w-[13%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('nodeId')">Nodo ID (14) <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-4 font-bold w-[14%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('ip')">IP Pública <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-4 font-bold w-[11%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('county')">Región Local <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-4 font-bold w-[10%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('isp')">ISP <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-4 font-bold w-[12%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('ipqs')">Puntaje IPQS <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-4 font-bold w-[11%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('ipapi')">ipapi.is <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-4 font-bold w-[5%] text-center">Estado</th>
-                                    <th class="p-4 font-bold w-[8%] text-center">Acción</th>
+                                    <th class="p-3.5 font-bold w-[9%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('name')">Cuenta <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold w-[9%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('fecha')">Fecha <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold w-[14%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('nodeId')">Nodo ID (14) <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold w-[16%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('ip')">IP Pública <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold w-[13%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('county')">Región Local <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold w-[12%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('isp')">ISP <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold w-[13%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('ipapi')">ipapi.is <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold w-[6%] text-center">Estado</th>
+                                    <th class="p-3.5 font-bold w-[8%] text-center">Acción</th>
                                 </tr>
                             </thead>
                             <tbody class="text-sm divide-y divide-slate-700/50">
@@ -361,21 +346,13 @@
 
                                     <td class="p-3 align-middle text-center">
                                         <span v-if="!isValidIpForRisk(acc.ip)" class="text-slate-600 font-bold">-</span>
-                                        <span v-else-if="analyzingUid === acc.uid" class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-900 text-teal-300 border border-teal-700/60 animate-pulse">Analizando...</span>
-                                        <button v-else-if="acc.ipqs" @click="analyzeAccountRisk(acc)" class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border transition-opacity hover:opacity-80" :class="isIpqsBurned(acc.ipqs) ? 'bg-rose-900/50 text-rose-300 border-rose-700/60' : (acc.ipqs.score >= 40 ? 'bg-amber-900/50 text-amber-300 border-amber-700/60' : 'bg-emerald-900/50 text-emerald-300 border-emerald-700/60')" :title="'Abuso reciente: ' + (acc.ipqs.recentAbuse ? 'Sí' : 'No') + ' · Bot: ' + (acc.ipqs.botStatus ? 'Sí' : 'No') + ' · Clic para volver a analizar (1 crédito)'">
-                                            {{ acc.ipqs.score }}/100 · {{ acc.ipqs.label }}
-                                        </button>
-                                        <button v-else @click="analyzeAccountRisk(acc)" class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-teal-900/40 hover:bg-teal-600 text-teal-300 hover:text-white border border-teal-700/60 transition-colors" title="Consultar puntaje de fraude en IPQualityScore (1 crédito)">
-                                            ANALIZAR
-                                        </button>
-                                    </td>
-
-                                    <td class="p-3 align-middle text-center">
-                                        <span v-if="!isValidIpForRisk(acc.ip)" class="text-slate-600 font-bold">-</span>
                                         <span v-else-if="analyzingIpapiUid === acc.uid" class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-900 text-sky-300 border border-sky-700/60 animate-pulse">Analizando...</span>
-                                        <button v-else-if="acc.ipapi" @click="analyzeAccountIpapi(acc)" class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border transition-opacity hover:opacity-80" :class="acc.ipapi.level === 'danger' ? 'bg-rose-900/50 text-rose-300 border-rose-700/60' : (acc.ipapi.level === 'warn' ? 'bg-amber-900/50 text-amber-300 border-amber-700/60' : 'bg-emerald-900/50 text-emerald-300 border-emerald-700/60')" :title="'Tipo: ' + (acc.ipapi.companyType || 'isp') + (acc.ipapi.abuserScore ? ' · Abuser: ' + acc.ipapi.abuserScore : '') + (acc.ipapi.vpnLastSeen ? ' · Vista: ' + acc.ipapi.vpnLastSeen : '') + (acc.ipapi.isMobile ? ' · Móvil' : '') + ' · Clic para volver a analizar'">
-                                            {{ acc.ipapi.label }}
-                                        </button>
+                                        <div v-else-if="acc.ipapi" class="flex flex-col items-center">
+                                            <button @click="analyzeAccountIpapi(acc)" class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border transition-opacity hover:opacity-80" :class="acc.ipapi.level === 'danger' ? 'bg-rose-900/50 text-rose-300 border-rose-700/60' : (acc.ipapi.level === 'warn' ? 'bg-amber-900/50 text-amber-300 border-amber-700/60' : 'bg-emerald-900/50 text-emerald-300 border-emerald-700/60')" :title="'Tipo: ' + (acc.ipapi.companyType || 'isp') + (acc.ipapi.abuserScore ? ' · Abuser: ' + acc.ipapi.abuserScore : '') + (acc.ipapi.vpnLastSeen ? ' · Vista: ' + acc.ipapi.vpnLastSeen : '') + ' · Clic para re-analizar'">
+                                                {{ acc.ipapi.label }}
+                                            </button>
+                                            <span class="text-[9px] text-slate-400 mt-0.5 truncate max-w-[130px]">{{ acc.ipapi.companyType || 'isp' }}<template v-if="acc.ipapi.abuserScore"> · {{ acc.ipapi.abuserScore }}</template></span>
+                                        </div>
                                         <button v-else @click="analyzeAccountIpapi(acc)" class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-sky-900/40 hover:bg-sky-600 text-sky-300 hover:text-white border border-sky-700/60 transition-colors" title="Consultar en ipapi.is">
                                             ANALIZAR
                                         </button>
@@ -431,37 +408,12 @@
                                     <span class="text-rose-400">✕ {{ ispAudit.excludedIsps }} excluidas</span>
                                 </button>
 
+                                <label class="text-xs font-bold text-slate-300 bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-700 hover:border-amber-500/60 flex items-center gap-2 cursor-pointer select-none" title="Oculta los nodos que ya tienen registro en Logs">
+                                    <input type="checkbox" v-model="hideLoggedInPool" class="accent-amber-500 rounded">
+                                    <span>Sin analizar ({{ unanalyzedPoolCount }})</span>
+                                </label>
                                 <span class="text-xs font-bold text-slate-400 bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-700 uppercase tracking-wider">Mostrando: <strong class="text-white">{{ filteredPool.length }}</strong></span>
                             </div>
-                        </div>
-
-                        <!-- AVISO DE NODOS NUEVOS DETECTADOS EN LA ÚLTIMA EXTRACCIÓN -->
-                        <div v-if="newUnanalyzedCount > 0" class="bg-cyan-950/60 border border-cyan-600/60 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-                            <div class="flex items-center gap-2.5 text-xs">
-                                <span class="px-2 py-0.5 rounded-md bg-cyan-500 text-slate-950 font-black uppercase text-[10px]">NUEVOS</span>
-                                <span class="text-cyan-100 font-bold">
-                                    Entraron <strong class="text-white">+{{ newUnanalyzedCount }}</strong> nodo(s) nuevo(s) en la última extracción ({{ unanalyzedPoolCount }} sin analizar en total) — ya puedes correr el script en tu PC.
-                                </span>
-                            </div>
-                            <button @click="poolStatusFilter = poolStatusFilter === 'new' ? 'all' : 'new'" class="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-black transition-colors shrink-0">
-                                {{ poolStatusFilter === 'new' ? 'Ver todos' : 'Ver solo nuevos' }}
-                            </button>
-                        </div>
-
-                        <!-- CONTADORES Y FILTRO DE ESTADO PARA EL SCRIPT -->
-                        <div class="flex flex-wrap items-center gap-2">
-                            <button @click="poolStatusFilter = 'all'" :class="poolStatusFilter === 'all' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors">
-                                Todos ({{ totalPoolCount }})
-                            </button>
-                            <button @click="poolStatusFilter = 'unanalyzed'" :class="poolStatusFilter === 'unanalyzed' ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-slate-900 text-amber-300 border-amber-700/60 hover:bg-slate-800'" class="px-3 py-1.5 rounded-xl text-xs font-black border transition-colors" title="Nodos del Radar que todavía no han pasado por el script (no están en Logs)">
-                                Pendientes de script ({{ unanalyzedPoolCount }})
-                            </button>
-                            <button @click="poolStatusFilter = 'new'" :class="poolStatusFilter === 'new' ? 'bg-cyan-500 text-slate-950 border-cyan-400' : 'bg-slate-900 text-cyan-300 border-cyan-700/60 hover:bg-slate-800'" class="px-3 py-1.5 rounded-xl text-xs font-black border transition-colors" title="Nodos que aparecieron nuevos en la última extracción y no están en Logs">
-                                Nuevos extracción (+{{ newUnanalyzedCount }})
-                            </button>
-                            <button @click="poolStatusFilter = 'logged'" :class="poolStatusFilter === 'logged' ? 'bg-slate-600 text-white border-slate-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors">
-                                Ya en Logs ({{ analyzedInPoolCount }})
-                            </button>
                         </div>
 
                         <!-- FILTROS RESPONSIVOS (SE ADAPTAN A CUALQUIER PANTALLA Y ZOOM) -->
@@ -587,10 +539,7 @@
                                         </span>
                                     </td>
                                     <td class="p-3.5 align-middle text-center whitespace-nowrap">
-                                        <span v-if="!loggedNodeIdsSet.has(node.id) && newExtractionIdsSet.has(node.id)" class="inline-block px-2.5 py-1 rounded-full text-[10px] font-black uppercase border bg-cyan-500/20 text-cyan-300 border-cyan-500/60">
-                                            NUEVO
-                                        </span>
-                                        <span v-else-if="!loggedNodeIdsSet.has(node.id)" class="inline-block px-2.5 py-1 rounded-full text-[10px] font-black uppercase border bg-amber-500/15 text-amber-300 border-amber-600/50">
+                                        <span v-if="!loggedNodeIdsSet.has(node.id)" class="inline-block px-2.5 py-1 rounded-full text-[10px] font-black uppercase border bg-amber-500/15 text-amber-300 border-amber-600/50">
                                             Sin analizar
                                         </span>
                                         <span v-else-if="logsByIdMap[node.id] && logsByIdMap[node.id].ipapi" class="inline-block px-2.5 py-1 rounded-full text-[10px] font-black uppercase border" :class="logsByIdMap[node.id].ipapi.level === 'clean' ? 'bg-emerald-900/50 text-emerald-300 border-emerald-600/70' : (logsByIdMap[node.id].ipapi.level === 'warn' ? 'bg-amber-900/50 text-amber-300 border-amber-600/70' : 'bg-rose-900/50 text-rose-300 border-rose-700/70')" :title="'Analizado: ' + formatLogDate(logsByIdMap[node.id].testedAt)">
@@ -633,59 +582,58 @@
                     <div class="p-4 sm:p-5 border-b border-slate-700 bg-slate-900/50 flex flex-col gap-3.5">
                         <div class="flex flex-wrap justify-between items-center gap-3">
                             <div class="flex flex-wrap items-center gap-2">
+                                <button @click="logApiFilter = 'limpia_isp'" :class="logApiFilter === 'limpia_isp' ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-500/20' : 'bg-slate-900 text-emerald-300 border-emerald-700/60 hover:bg-slate-800'" class="px-3.5 py-1.5 rounded-xl text-xs font-black border transition-colors" title="Solo nodos residenciales puros (LIMPIA + tipo isp + sin choque /24)">
+                                    Limpias ISP ({{ logCounts.limpiaIsp }})
+                                </button>
+                                <button v-if="logCounts.limpiaOther > 0" @click="logApiFilter = 'limpia_other'" :class="logApiFilter === 'limpia_other' ? 'bg-amber-600 text-white border-amber-500' : 'bg-slate-900 text-amber-300 border-amber-700/60 hover:bg-slate-800'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors" title="Limpios pero tipo business o con choque /24">
+                                    Business / Choque ({{ logCounts.limpiaOther }})
+                                </button>
+                                <button @click="logApiFilter = 'marked'" :class="logApiFilter === 'marked' ? 'bg-rose-600 text-white border-rose-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors" title="Nodos marcados por ipapi.is (se conservan para que el script los salte)">
+                                    Marcadas VPN/Proxy ({{ logCounts.marked }})
+                                </button>
                                 <button @click="logApiFilter = 'all'" :class="logApiFilter === 'all' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors">
                                     Todos ({{ nodeLogs.length }})
-                                </button>
-                                <button @click="logApiFilter = 'limpia'" :class="logApiFilter === 'limpia' ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-slate-900 text-emerald-300 border-emerald-700/60 hover:bg-slate-800'" class="px-3 py-1.5 rounded-xl text-xs font-black border transition-colors">
-                                    Sin alertas ({{ logCounts.limpia }})
-                                </button>
-                                <button @click="logApiFilter = 'ipapi'" :class="logApiFilter === 'ipapi' ? 'bg-sky-600 text-white border-sky-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors">
-                                    Solo ipapi.is ({{ logCounts.ipapi }})
-                                </button>
-                                <button @click="logApiFilter = 'ipqs'" :class="logApiFilter === 'ipqs' ? 'bg-teal-600 text-white border-teal-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors">
-                                    Solo IPQS ({{ logCounts.ipqs }})
-                                </button>
-                                <button @click="logApiFilter = 'ambos'" :class="logApiFilter === 'ambos' ? 'bg-rose-600 text-white border-rose-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors">
-                                    Ambas APIs ({{ logCounts.ambos }})
-                                </button>
-                                <button v-if="logCounts.colision > 0" @click="logApiFilter = 'colision'" :class="logApiFilter === 'colision' ? 'bg-amber-600 text-white border-amber-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors">
-                                    Choque /24 ({{ logCounts.colision }})
                                 </button>
                             </div>
 
                             <div class="flex flex-wrap items-center gap-2">
-                                <button @click="exportLogsExcel" :disabled="nodeLogs.length === 0" :class="nodeLogs.length === 0 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-emerald-600'" class="bg-emerald-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-2">
+                                <button @click="exportLogsExcel" :disabled="filteredLogs.length === 0" :class="filteredLogs.length === 0 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-emerald-600'" class="bg-emerald-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-2">
                                     <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Exportar .xlsx
                                 </button>
-                                <button v-if="nodeLogs.length > 0" @click="clearAllLogs" class="bg-slate-700 hover:bg-rose-600 text-slate-200 hover:text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5">
+                                <button v-if="nodeLogs.length > 0" @click="clearAllLogs" class="bg-slate-700 hover:bg-rose-600 text-slate-200 hover:text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5" title="Borra todos los registros de Logs">
                                     <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Vaciar
                                 </button>
                             </div>
                         </div>
 
-                        <div class="relative w-full md:w-96">
-                            <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none"><i data-lucide="search" class="w-4 h-4 text-slate-500"></i></div>
-                            <input type="text" v-model="logSearch" placeholder="Buscar nodo, IP, ciudad, ISP, VPN, PROXY..." class="w-full pl-11 pr-4 py-2 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:border-indigo-500 outline-none text-white">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div class="relative w-full md:w-96">
+                                <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none"><i data-lucide="search" class="w-4 h-4 text-slate-500"></i></div>
+                                <input type="text" v-model="logSearch" placeholder="Buscar nodo, IP, ciudad, ISP, Vodafone, Sky..." class="w-full pl-11 pr-4 py-2 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:border-indigo-500 outline-none text-white">
+                            </div>
+                            <div class="text-[11px] text-slate-400 font-bold">
+                                Orden: <span class="text-emerald-400">{{ logSort.field === 'best' ? 'Mejores residenciales primero (menor abuso + mayor Q)' : logSort.field === 'q_score' ? 'Score Mysterium (Q)' : logSort.field === 'abuser' ? 'Abuso ipapi.is' : logSort.field === 'testedAt' ? 'Fecha (VE)' : logSort.field }}</span>
+                            </div>
                         </div>
                     </div>
 
                     <div class="w-full overflow-x-auto max-h-[70dvh] overflow-y-auto">
-                        <table class="w-full text-left border-collapse min-w-[1120px]">
+                        <table class="w-full text-left border-collapse min-w-[1040px]">
                             <thead class="sticky top-0 z-10 bg-slate-900 shadow-md border-b border-slate-700">
                                 <tr class="text-slate-400 text-[11px] uppercase tracking-widest">
                                     <th class="p-3.5 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap" @click="toggleLogSort('testedAt')">Fecha (VE) <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
                                     <th class="p-3.5 font-bold text-center whitespace-nowrap">Nodo</th>
                                     <th class="p-3.5 font-bold text-center">Ubicación / ISP</th>
+                                    <th class="p-3.5 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap" @click="toggleLogSort('q_score')">Score (Q) <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
                                     <th class="p-3.5 font-bold text-center whitespace-nowrap">IP</th>
-                                    <th class="p-3.5 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap" @click="toggleLogSort('ipapi')">ipapi.is <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-3.5 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap" @click="toggleLogSort('ipqs')">IPQS <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-3.5 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap" @click="toggleLogSort('detector')">Detectado por <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap" @click="toggleLogSort('type')">Tipo <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap" @click="toggleLogSort('abuser')">ipapi.is / Abuso <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
                                     <th class="p-3.5 font-bold text-center">Nota</th>
                                     <th class="p-3.5 font-bold text-center whitespace-nowrap">Acción</th>
                                 </tr>
                             </thead>
                             <tbody class="text-xs divide-y divide-slate-700/50">
-                                <tr v-for="item in filteredLogs" :key="item.id" class="hover:bg-slate-700/25 transition-colors" :class="getLogDetectorType(item) === 'limpia' ? 'bg-emerald-950/15' : ''">
+                                <tr v-for="item in filteredLogs" :key="item.id" class="hover:bg-slate-700/25 transition-colors" :class="getLogCategory(item) === 'limpia_isp' ? 'bg-emerald-950/15' : ''">
                                     <td class="p-3 align-middle text-center text-slate-300 font-mono text-[11px] whitespace-nowrap" :title="formatVeDateTimeFull(item.testedAt)">
                                         {{ formatLogDate(item.testedAt) }}
                                     </td>
@@ -699,11 +647,18 @@
                                         </div>
                                     </td>
 
-                                    <td class="p-3 align-middle text-center max-w-[200px]">
+                                    <td class="p-3 align-middle text-center max-w-[210px]">
                                         <div class="font-bold text-slate-200 truncate" :title="item.city">{{ item.city || '—' }}</div>
                                         <div class="text-[10px] text-slate-400 truncate mt-0.5" :title="(item.detectedIsp || item.asn_isp || '') + (item.county && item.county !== 'Desconocido' ? ' · ' + item.county : '')">
                                             {{ item.detectedIsp && item.detectedIsp !== 'Desconocido' ? item.detectedIsp : (item.asn_isp || '—') }}
                                         </div>
+                                    </td>
+
+                                    <td class="p-3 align-middle text-center whitespace-nowrap">
+                                        <span v-if="item.q_score" class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-mono font-black border" :class="parseFloat(item.q_score) >= 2 ? 'bg-emerald-900/40 text-emerald-300 border-emerald-700/60' : 'bg-amber-900/40 text-amber-300 border-amber-700/60'">
+                                            {{ item.q_score }}
+                                        </span>
+                                        <span v-else class="text-slate-600">—</span>
                                     </td>
 
                                     <td class="p-3 align-middle text-center whitespace-nowrap">
@@ -717,34 +672,23 @@
                                         <div v-if="hasIpCollision24(item.ip)" class="mt-1 text-[10px] font-black text-rose-400">Choque /24</div>
                                     </td>
 
-                                    <td class="p-3 align-middle text-center max-w-[190px]">
+                                    <td class="p-3 align-middle text-center whitespace-nowrap">
+                                        <span v-if="item.ipapi && item.ipapi.companyType" class="inline-block px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase border" :class="String(item.ipapi.companyType).toLowerCase() === 'isp' ? 'bg-emerald-900/40 text-emerald-300 border-emerald-700/60' : (String(item.ipapi.companyType).toLowerCase() === 'business' ? 'bg-amber-900/40 text-amber-300 border-amber-700/60' : 'bg-rose-900/40 text-rose-300 border-rose-700/60')">
+                                            {{ item.ipapi.companyType }}
+                                        </span>
+                                        <span v-else class="text-slate-600">—</span>
+                                    </td>
+
+                                    <td class="p-3 align-middle text-center max-w-[200px]">
                                         <template v-if="item.ipapi">
                                             <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border whitespace-nowrap" :class="item.ipapi.level === 'danger' ? 'bg-rose-900/50 text-rose-300 border-rose-700/60' : (item.ipapi.level === 'warn' ? 'bg-amber-900/50 text-amber-300 border-amber-700/60' : 'bg-emerald-900/50 text-emerald-300 border-emerald-700/60')">
                                                 {{ item.ipapi.label }}
                                             </span>
                                             <div class="text-[10px] text-slate-400 mt-1 truncate" :title="getIpapiDetailText(item.ipapi)">
-                                                {{ getIpapiDetailText(item.ipapi) }}
+                                                {{ item.ipapi.abuserScore || '—' }}<template v-if="item.ipapi.vpnLastSeen"> · visto {{ item.ipapi.vpnLastSeen }}</template>
                                             </div>
                                         </template>
                                         <span v-else class="text-slate-600">Sin datos</span>
-                                    </td>
-
-                                    <td class="p-3 align-middle text-center whitespace-nowrap">
-                                        <template v-if="item.ipqs">
-                                            <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border" :class="isIpqsBurned(item.ipqs) ? 'bg-rose-900/50 text-rose-300 border-rose-700/60' : (item.ipqs.score >= 40 ? 'bg-amber-900/50 text-amber-300 border-amber-700/60' : 'bg-emerald-900/50 text-emerald-300 border-emerald-700/60')">
-                                                {{ item.ipqs.score }}/100 · {{ item.ipqs.label }}
-                                            </span>
-                                            <div class="text-[10px] text-slate-400 mt-1 truncate">
-                                                {{ getIpqsDetailText(item.ipqs) }}
-                                            </div>
-                                        </template>
-                                        <span v-else class="text-slate-600">Sin datos</span>
-                                    </td>
-
-                                    <td class="p-3 align-middle text-center whitespace-nowrap">
-                                        <span class="inline-block px-2.5 py-1 rounded-lg text-[10px] font-black uppercase border" :class="getLogDetectorBadgeClass(item)">
-                                            {{ getLogDetectorLabel(item) }}
-                                        </span>
                                     </td>
 
                                     <td class="p-3 align-middle text-center min-w-[110px]">
@@ -753,7 +697,7 @@
 
                                     <td class="p-3 align-middle text-center whitespace-nowrap">
                                         <div class="flex items-center justify-center gap-1.5">
-                                            <button @click="openAccountSelectModal(item.id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white transition-colors" title="Asignar a Cuenta (conserva IP y puntajes)">
+                                            <button @click="openAccountSelectModal(item.id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white transition-colors" title="Asignar a Cuenta (conserva IP y datos de ipapi.is)">
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>
                                             </button>
                                             <button @click="burnFromLogs(item.id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-700 hover:bg-rose-600 text-rose-400 hover:text-white transition-colors" title="Enviar a Cuarentena">
@@ -767,7 +711,7 @@
                                 </tr>
                                 <tr v-if="filteredLogs.length === 0">
                                     <td colspan="9" class="p-14 text-center text-slate-500 font-bold text-sm">
-                                        Sin registros.
+                                        No hay registros en esta vista. Cambia el filtro arriba o corre el scanner v8.
                                     </td>
                                 </tr>
                             </tbody>
@@ -984,17 +928,14 @@ const generateUid = () => Date.now().toString(36) + Math.random().toString(36).s
 // Puente propio en Cloudflare Workers: consulta Mysterium en tiempo real (GB + residencial + WireGuard) sin CORS
 const CLOUDFLARE_WORKER_URL = 'https://mysterium-puente.jhonfranknavarrosomoza.workers.dev/';
 
-// Backend propio en Cloudflare Workers + D1: base de datos en la nube, login y proxy privado IPQS/ipapi.is
+// Backend propio en Cloudflare Workers + D1: base de datos en la nube, login y proxy privado ipapi.is
 const ALIENS_API_URL = 'https://aliens-api.jhonfranknavarrosomoza.workers.dev';
 const AUTH_STORAGE_KEY = 'vpn_nexus_cloud_pass';
 const CLOUD_SYNC_DEBOUNCE_MS = 1200;
 
-// Configuración de automatización y cuota diaria de IPQualityScore (Plan Gratis: 35/día)
+// Configuración de automatización y cuota diaria de ipapi.is (Plan Gratis: 1,000/día)
 const AUTO_NODES_INTERVAL_MS = 10 * 60 * 1000; // 10 minutos exactos para Mysterium
-const AUTO_IP_TICK_MS = 2 * 60 * 1000;         // Revisa cada 2 minutos si toca vigilar alguna IP limpia
-const IPQS_DAILY_LIMIT = 35;                   // Cuota diaria gratis de IPQS
-const IPQS_AUTO_BUDGET = 25;                   // Tope automático (reserva 10 consultas diarias para uso manual)
-const IPAPI_DAILY_LIMIT = 1000;                // Cuota diaria gratis de ipapi.is (con API Key gratis)
+const IPAPI_DAILY_LIMIT = 1000;                // Cuota diaria gratis de ipapi.is
 
 const STORAGE_KEYS = {
     accounts: 'vpn_nexus_acc',
@@ -1007,10 +948,8 @@ const STORAGE_KEYS = {
     lastFetch: 'vpn_nexus_last_fetch',
     ispAudit: 'vpn_nexus_isp_audit',
     autoConfig: 'vpn_nexus_auto_cfg',
-    ipqsQuota: 'vpn_nexus_ipqs_quota',
     ipapiQuota: 'vpn_nexus_ipapi_quota',
-    logs: 'vpn_nexus_logs',
-    newNodes: 'vpn_nexus_new_nodes'
+    logs: 'vpn_nexus_logs'
 };
 
 // Minutos tras los cuales la etiqueta pasa a ámbar para recordarte refrescar en vivo
@@ -1211,7 +1150,6 @@ const normalizeAccount = (a) => ({
     isp: (a && a.isp) || 'Desconocido',
     county: (a && a.county) || 'Desconocido',
     previousIp: (a && a.previousIp) || null,
-    ipqs: (a && a.ipqs && typeof a.ipqs === 'object') ? a.ipqs : null,
     ipapi: (a && a.ipapi && typeof a.ipapi === 'object') ? a.ipapi : null
 });
 
@@ -1249,22 +1187,17 @@ createApp({
         const accounts = ref([]);
         const accountSearch = ref('');
         const accountSort = ref({ field: null, desc: false });
-        const analyzingUid = ref(null);
-        const isScanningRisk = ref(false);
         const analyzingIpapiUid = ref(null);
         const isScanningIpapi = ref(false);
 
-        // Automatización y cuota diaria de IPQS (35/día: 25 auto + 10 manual)
+        // Automatización Radar y cuota diaria de ipapi.is (1,000/día)
         const autoNodesEnabled = ref(true);
-        const autoIpEnabled = ref(true);
-        const quotaState = ref({ date: getTodayKey(), used: 0 });
         const ipapiQuotaState = ref({ date: getTodayKey(), used: 0 });
         const burnedAlerts = ref([]);
 
         const pool = ref([]);
         const poolFilters = ref({ nodeId: '', isp: '', city: '', minQuality: '' });
-        const poolStatusFilter = ref('all');
-        const newExtractionIds = ref([]);
+        const hideLoggedInPool = ref(false);
         const ispDropdownOpen = ref(false);
         const ispSearchQuery = ref('');
         const ispSearchInput = ref(null);
@@ -1279,9 +1212,9 @@ createApp({
         const blacklist = ref([]);
         const verificados = ref([]);
         const nodeLogs = ref([]);
-        const logApiFilter = ref('all');
+        const logApiFilter = ref('limpia_isp');
         const logSearch = ref('');
-        const logSort = ref({ field: 'testedAt', desc: true });
+        const logSort = ref({ field: 'best', desc: false });
         const bulkBlacklistText = ref('');
 
         const showBulkLoadModal = ref(false);
@@ -1306,7 +1239,6 @@ createApp({
         let chartInstance = null;
         let statusTimer = null;
         let nodesAutoTimer = null;
-        let ipAutoTimer = null;
         let tickTimer = null;
         let clockTimer = null;
         let cloudSaveTimer = null;
@@ -1399,20 +1331,9 @@ createApp({
 
         const syncDailyQuotaDate = () => {
             const today = getTodayKey();
-            if (quotaState.value.date !== today) {
-                quotaState.value = { date: today, used: 0 };
-            }
             if (ipapiQuotaState.value.date !== today) {
                 ipapiQuotaState.value = { date: today, used: 0 };
             }
-        };
-
-        const incrementDailyQuota = () => {
-            syncDailyQuotaDate();
-            quotaState.value = {
-                date: quotaState.value.date,
-                used: quotaState.value.used + 1
-            };
         };
 
         const incrementIpapiQuota = () => {
@@ -1444,10 +1365,8 @@ createApp({
             const savedLastFetch = safeParseJSON(STORAGE_KEYS.lastFetch, null);
             const savedAudit = safeParseJSON(STORAGE_KEYS.ispAudit, null);
             const savedAutoCfg = safeParseJSON(STORAGE_KEYS.autoConfig, null);
-            const savedQuota = safeParseJSON(STORAGE_KEYS.ipqsQuota, null);
             const savedIpapiQuota = safeParseJSON(STORAGE_KEYS.ipapiQuota, null);
             const savedLogs = safeParseJSON(STORAGE_KEYS.logs, []);
-            const savedNewNodes = safeParseJSON(STORAGE_KEYS.newNodes, []);
 
             accounts.value = Array.isArray(savedAcc) ? savedAcc.map(normalizeAccount) : [];
             blacklist.value = Array.isArray(savedBlk)
@@ -1463,9 +1382,6 @@ createApp({
                 : [];
             nodeLogs.value = Array.isArray(savedLogs)
                 ? savedLogs.map(normalizePoolItem).filter(n => n.id)
-                : [];
-            newExtractionIds.value = Array.isArray(savedNewNodes)
-                ? Array.from(new Set(savedNewNodes.map(normalizeNodeId).filter(Boolean)))
                 : [];
             // Si quedaron nodos analizados en el viejo Sandbox que no estaban en Logs, se conservan en Logs
             if (verificados.value.length > 0) {
@@ -1483,12 +1399,6 @@ createApp({
 
             if (savedAutoCfg && typeof savedAutoCfg === 'object') {
                 if (typeof savedAutoCfg.nodes === 'boolean') autoNodesEnabled.value = savedAutoCfg.nodes;
-                if (typeof savedAutoCfg.ip === 'boolean') autoIpEnabled.value = savedAutoCfg.ip;
-            }
-            if (savedQuota && savedQuota.date === getTodayKey() && typeof savedQuota.used === 'number') {
-                quotaState.value = savedQuota;
-            } else {
-                quotaState.value = { date: getTodayKey(), used: 0 };
             }
             if (savedIpapiQuota && savedIpapiQuota.date === getTodayKey() && typeof savedIpapiQuota.used === 'number') {
                 ipapiQuotaState.value = savedIpapiQuota;
@@ -1508,13 +1418,10 @@ createApp({
             [STORAGE_KEYS.lastFetch]: lastFetchInfo.value,
             [STORAGE_KEYS.ispAudit]: ispAudit.value,
             [STORAGE_KEYS.autoConfig]: {
-                nodes: autoNodesEnabled.value,
-                ip: autoIpEnabled.value
+                nodes: autoNodesEnabled.value
             },
-            [STORAGE_KEYS.ipqsQuota]: quotaState.value,
             [STORAGE_KEYS.ipapiQuota]: ipapiQuotaState.value,
-            [STORAGE_KEYS.logs]: nodeLogs.value,
-            [STORAGE_KEYS.newNodes]: newExtractionIds.value
+            [STORAGE_KEYS.logs]: nodeLogs.value
         });
 
         const uploadFullStateToCloud = async () => {
@@ -1578,10 +1485,6 @@ createApp({
                 nodeLogs.value = state[STORAGE_KEYS.logs].map(normalizePoolItem).filter(n => n.id);
                 safeSaveJSON(STORAGE_KEYS.logs, nodeLogs.value);
             }
-            if (Array.isArray(state[STORAGE_KEYS.newNodes])) {
-                newExtractionIds.value = Array.from(new Set(state[STORAGE_KEYS.newNodes].map(normalizeNodeId).filter(Boolean)));
-                safeSaveJSON(STORAGE_KEYS.newNodes, newExtractionIds.value);
-            }
             if (verificados.value.length > 0) {
                 const logIdsCloud = new Set(nodeLogs.value.map(l => l.id));
                 verificados.value.forEach(v => {
@@ -1606,13 +1509,7 @@ createApp({
             const cfg = state[STORAGE_KEYS.autoConfig];
             if (cfg && typeof cfg === 'object') {
                 if (typeof cfg.nodes === 'boolean') autoNodesEnabled.value = cfg.nodes;
-                if (typeof cfg.ip === 'boolean') autoIpEnabled.value = cfg.ip;
-                safeSaveJSON(STORAGE_KEYS.autoConfig, { nodes: autoNodesEnabled.value, ip: autoIpEnabled.value });
-            }
-            const qIpqs = state[STORAGE_KEYS.ipqsQuota];
-            if (qIpqs && qIpqs.date === getTodayKey() && typeof qIpqs.used === 'number') {
-                quotaState.value = qIpqs;
-                safeSaveJSON(STORAGE_KEYS.ipqsQuota, quotaState.value);
+                safeSaveJSON(STORAGE_KEYS.autoConfig, { nodes: autoNodesEnabled.value });
             }
             const qIpapi = state[STORAGE_KEYS.ipapiQuota];
             if (qIpapi && qIpapi.date === getTodayKey() && typeof qIpapi.used === 'number') {
@@ -1662,7 +1559,6 @@ createApp({
         const stopBackgroundTimers = () => {
             if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
             if (nodesAutoTimer) { clearInterval(nodesAutoTimer); nodesAutoTimer = null; }
-            if (ipAutoTimer) { clearInterval(ipAutoTimer); ipAutoTimer = null; }
         };
 
         const runCatchUpChecks = () => {
@@ -1673,9 +1569,6 @@ createApp({
                 if (!lastTs || (Date.now() - lastTs) >= AUTO_NODES_INTERVAL_MS) {
                     fetchMysteriumAPI(true);
                 }
-            }
-            if (autoIpEnabled.value) {
-                runAutoIpTick();
             }
         };
 
@@ -1691,12 +1584,6 @@ createApp({
                     fetchMysteriumAPI(true);
                 }
             }, AUTO_NODES_INTERVAL_MS);
-
-            ipAutoTimer = setInterval(() => {
-                if (isAuthenticated.value) {
-                    runAutoIpTick();
-                }
-            }, AUTO_IP_TICK_MS);
         };
 
         const loginWithPassword = async (pwd, isAuto = false) => {
@@ -1787,182 +1674,24 @@ createApp({
         watch(nodosVistosApi, () => scheduleSave(STORAGE_KEYS.nodosVistosApi, () => nodosVistosApi.value), { deep: true });
         watch(verificados, () => scheduleSave(STORAGE_KEYS.verificados, () => verificados.value), { deep: true });
         watch(nodeLogs, () => scheduleSave(STORAGE_KEYS.logs, () => nodeLogs.value), { deep: true });
-        watch(newExtractionIds, () => scheduleSave(STORAGE_KEYS.newNodes, () => newExtractionIds.value, 100), { deep: true });
         watch(encuestasBloqueadas, () => scheduleSave(STORAGE_KEYS.encuestas, () => encuestasBloqueadas.value), { deep: true });
         watch(lastFetchInfo, () => scheduleSave(STORAGE_KEYS.lastFetch, () => lastFetchInfo.value, 50), { deep: true });
         watch(ispAudit, () => scheduleSave(STORAGE_KEYS.ispAudit, () => ispAudit.value, 50), { deep: true });
-        watch([autoNodesEnabled, autoIpEnabled], () => {
+        watch(autoNodesEnabled, () => {
             scheduleSave(STORAGE_KEYS.autoConfig, () => ({
-                nodes: autoNodesEnabled.value,
-                ip: autoIpEnabled.value
+                nodes: autoNodesEnabled.value
             }), 50);
         });
-        watch(quotaState, () => scheduleSave(STORAGE_KEYS.ipqsQuota, () => quotaState.value, 50), { deep: true });
         watch(ipapiQuotaState, () => scheduleSave(STORAGE_KEYS.ipapiQuota, () => ipapiQuotaState.value, 50), { deep: true });
 
-        // --- ANÁLISIS DE RIESGO IPQUALITYSCORE (VÍA GOOGLE APPS SCRIPT) ---
+        // --- UTILIDADES DE RIESGO (100% IPAPI.IS) ---
         const isValidIpForRisk = (ip) => {
             const clean = (ip || '').trim();
             return Boolean(clean && clean !== '0.0.0.0' && clean !== 'Pendiente' && clean.includes('.'));
         };
 
-        const isIpqsBurned = (ipqsObj) => {
-            if (!ipqsObj) return false;
-            return (
-                ipqsObj.label === 'VPN' ||
-                ipqsObj.label === 'PROXY' ||
-                ipqsObj.label === 'TOR' ||
-                Number(ipqsObj.score || 0) >= 75
-            );
-        };
-
-        // Solo vigila en automático las cuentas que YA tienen puntaje y NO están quemadas (<75 y sin PROXY/VPN/TOR)
-        const monitoredCleanAccounts = computed(() =>
-            accounts.value.filter(a => isValidIpForRisk(a.ip) && a.ipqs && !isIpqsBurned(a.ipqs))
-        );
-
-        // Matemática en 24h: reparte el tope automático (25/día) solo entre las IPs limpias vigiladas
-        // para no tocar jamás las 10 consultas reservadas para uso manual.
-        const dynamicIpCooldownMinutes = computed(() => {
-            const count = Math.max(1, monitoredCleanAccounts.value.length);
-            const minsPerIp = Math.ceil((count * 1440) / IPQS_AUTO_BUDGET);
-            return Math.max(60, minsPerIp);
-        });
-
         const dismissBurnedAlerts = () => {
             burnedAlerts.value = [];
-        };
-
-        const analyzeAccountRisk = async (acc, silent = false) => {
-            if (!acc || !isValidIpForRisk(acc.ip)) return false;
-            syncDailyQuotaDate();
-            if (quotaState.value.used >= IPQS_DAILY_LIMIT) {
-                if (!silent) alert('⚠️ Alcanzaste el límite diario de 35 consultas en IPQualityScore. Se reinicia mañana.');
-                return false;
-            }
-
-            const ipClean = acc.ip.trim();
-            const prevState = acc.ipqs ? { ...acc.ipqs } : null;
-            analyzingUid.value = acc.uid;
-
-            try {
-                const res = await fetch(`${ALIENS_API_URL}/ip-check?service=ipqs&ip=${encodeURIComponent(ipClean)}`, {
-                    method: 'GET',
-                    headers: { 'x-aliens-pass': authPassword.value }
-                });
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const data = await res.json();
-
-                if (!data || data.success === false) {
-                    throw new Error((data && (data.message || data.error)) || 'Respuesta inválida de IPQualityScore');
-                }
-
-                incrementDailyQuota();
-
-                const score = Number(data.fraud_score || 0);
-                const isTor = Boolean(data.tor || data.active_tor);
-                const isVpn = Boolean(data.vpn || data.active_vpn);
-                const isProxy = Boolean(data.proxy);
-                const recentAbuse = Boolean(data.recent_abuse);
-                const botStatus = Boolean(data.bot_status);
-
-                let label = 'LIMPIA';
-                if (isTor) label = 'TOR';
-                else if (isVpn) label = 'VPN';
-                else if (isProxy) label = 'PROXY';
-                else if (score >= 75) label = 'RIESGO';
-                else if (score >= 40) label = 'MEDIA';
-
-                const isBurnedNow = label === 'VPN' || label === 'PROXY' || label === 'TOR' || score >= 75;
-                const wasCleanBefore = prevState && !isIpqsBurned(prevState);
-
-                acc.ipqs = {
-                    score,
-                    label,
-                    proxy: isProxy,
-                    vpn: isVpn,
-                    tor: isTor,
-                    recentAbuse,
-                    botStatus,
-                    checkedAt: Date.now()
-                };
-
-                if (wasCleanBefore && isBurnedNow) {
-                    const alreadyAlerted = burnedAlerts.value.some(b => b.uid === acc.uid && b.ip === ipClean);
-                    if (!alreadyAlerted) {
-                        burnedAlerts.value.unshift({
-                            uid: acc.uid,
-                            name: acc.name || 'Cuenta',
-                            ip: ipClean,
-                            score,
-                            label,
-                            time: formatVeTime(Date.now(), false)
-                        });
-                    }
-                    showStatus(`🚨 ALERTA: ${acc.name} (${ipClean}) pasó a ${score}/100 · ${label}`, 7000);
-                } else if (!silent) {
-                    showStatus(`IPQS ${acc.name}: ${score}/100 (${label})`, 3500);
-                }
-                return true;
-            } catch (err) {
-                if (!silent) {
-                    alert(`🚫 Error consultando IPQualityScore para ${ipClean}:\n\n${err.message}`);
-                } else {
-                    console.warn('Error en auto-chequeo IPQS:', err);
-                }
-                return false;
-            } finally {
-                if (analyzingUid.value === acc.uid) analyzingUid.value = null;
-            }
-        };
-
-        // Botón manual: analiza pendientes primero; si todas ya tienen puntaje, permite re-escanear solo las limpias/medias
-        const analyzeAllPendingRisk = async () => {
-            if (isScanningRisk.value) return;
-            syncDailyQuotaDate();
-            const disponibles = Math.max(0, IPQS_DAILY_LIMIT - quotaState.value.used);
-            if (disponibles === 0) {
-                alert('⚠️ Ya alcanzaste el límite diario de 35 consultas en IPQualityScore. Se reinicia mañana.');
-                return;
-            }
-
-            let objetivo = accounts.value.filter(a => isValidIpForRisk(a.ip) && !a.ipqs);
-            if (objetivo.length === 0) {
-                const limpias = monitoredCleanAccounts.value;
-                if (limpias.length === 0) {
-                    showStatus('No hay IPs limpias para re-escanear (las quemadas se omiten; haz clic en su etiqueta si quieres revisar una).', 4500);
-                    return;
-                }
-                const reescanear = confirm(`Todas las cuentas ya tienen puntaje IPQS.\n\n¿Volver a re-escanear las ${limpias.length} IP(s) limpias/medias para verificar si alguna subió de riesgo?\n(Se omiten las ya quemadas · Te quedan ${disponibles}/${IPQS_DAILY_LIMIT} créditos hoy)`);
-                if (!reescanear) return;
-                objetivo = limpias;
-            }
-
-            if (objetivo.length > disponibles) {
-                const seguir = confirm(`Se analizarán ${disponibles} de ${objetivo.length} cuentas (son los créditos que te quedan hoy).\n\n¿Continuar?`);
-                if (!seguir) return;
-            }
-
-            isScanningRisk.value = true;
-            let okCount = 0;
-            const lote = objetivo.slice(0, disponibles);
-            showStatus(`Analizando IPQS (0/${lote.length})...`, 0);
-
-            for (let i = 0; i < lote.length; i++) {
-                syncDailyQuotaDate();
-                if (quotaState.value.used >= IPQS_DAILY_LIMIT) {
-                    showStatus(`Tope diario alcanzado (${quotaState.value.used}/${IPQS_DAILY_LIMIT}).`, 4500);
-                    break;
-                }
-                const acc = lote[i];
-                showStatus(`Analizando IPQS (${i + 1}/${lote.length}): ${acc.name}...`, 0);
-                const ok = await analyzeAccountRisk(acc, true);
-                if (ok) okCount++;
-                await new Promise(r => setTimeout(r, 450));
-            }
-
-            isScanningRisk.value = false;
-            showStatus(`✓ IPQS completado: ${okCount}/${lote.length} cuentas analizadas.`, 4500);
         };
 
         // --- ANÁLISIS DE RIESGO IPAPI.IS (VÍA GOOGLE APPS SCRIPT · 1,000/DÍA GRATIS) ---
@@ -2105,43 +1834,12 @@ createApp({
         };
 
 
-        // Disparador automático ahorrador de IPQS:
-        // 1. Se detiene al llegar a 25/día (reserva 10 diarias para tus pruebas manuales).
-        // 2. Ignora las IPs ya quemadas (100/100 PROXY o >=75) y las pendientes sin estrenar.
-        // 3. Vigila únicamente tus IPs limpias/medias respetando el ritmo matemático en 24h.
-        const runAutoIpTick = async () => {
-            if (!autoIpEnabled.value || isScanningRisk.value || analyzingUid.value) return;
-            syncDailyQuotaDate();
-            if (quotaState.value.used >= IPQS_AUTO_BUDGET) return;
-
-            const now = Date.now();
-            const cooldownMs = dynamicIpCooldownMinutes.value * 60 * 1000;
-
-            const candidatos = monitoredCleanAccounts.value
-                .map(a => ({
-                    acc: a,
-                    lastChecked: a.ipqs && a.ipqs.checkedAt ? Number(a.ipqs.checkedAt) : 0
-                }))
-                .filter(item => (now - item.lastChecked) >= cooldownMs)
-                .sort((a, b) => a.lastChecked - b.lastChecked);
-
-            if (candidatos.length === 0) return;
-
-            await analyzeAccountRisk(candidatos[0].acc, true);
-        };
-
         const toggleAutoNodes = () => {
             autoNodesEnabled.value = !autoNodesEnabled.value;
             showStatus(autoNodesEnabled.value ? 'Auto-Radar Mysterium activado (cada 10 min).' : 'Auto-Radar Mysterium pausado.');
         };
 
-        const toggleAutoIp = () => {
-            autoIpEnabled.value = !autoIpEnabled.value;
-            showStatus(autoIpEnabled.value
-                ? `Auto-IPQS activado (solo limpias · cada ~${dynamicIpCooldownMinutes.value} min/IP · tope ${IPQS_AUTO_BUDGET}/día).`
-                : 'Auto-IPQS pausado.'
-            );
-        };
+
 
         // --- BADGE DE FRESCURA EN LA POOL ---
         const lastFetchBadge = computed(() => {
@@ -2181,7 +1879,6 @@ createApp({
                         isp: 'Desconocido',
                         county: 'Desconocido',
                         previousIp: null,
-                        ipqs: null,
                         ipapi: null
                     });
                 }
@@ -2340,7 +2037,6 @@ createApp({
 
                 acc.previousIp = acc.ip;
                 acc.ip = data.ip;
-                acc.ipqs = null;
             acc.ipapi = null;
 
                 await fetchSingleISP(acc);
@@ -2362,7 +2058,6 @@ createApp({
             if (acc.previousIp) {
                 acc.ip = acc.previousIp;
                 acc.previousIp = null;
-                acc.ipqs = null;
             acc.ipapi = null;
                 showStatus('¡Se restauró la IP anterior por seguridad!');
                 await fetchSingleISP(acc);
@@ -2372,7 +2067,6 @@ createApp({
 
         const manualIPCheck = async (acc) => {
             if (acc.ip && acc.ip.includes('.')) {
-                acc.ipqs = null;
             acc.ipapi = null;
                 if (hasCollision(acc)) {
                     alert(`🚨 ¡ALERTA DE COLISIÓN!\nLa IP ${acc.ip} choca con otra cuenta activa.`);
@@ -2394,7 +2088,6 @@ createApp({
                 isp: 'Desconocido',
                 county: 'Desconocido',
                 previousIp: null,
-                ipqs: null,
                 ipapi: null
             });
             reinitIcons();
@@ -2429,7 +2122,6 @@ createApp({
             acc.isp = 'Desconocido';
             acc.county = 'Desconocido';
             acc.previousIp = null;
-            acc.ipqs = null;
             acc.ipapi = null;
             burnedAlerts.value = burnedAlerts.value.filter(b => b.uid !== uid);
             updateCharts();
@@ -2474,17 +2166,11 @@ createApp({
                     (a.ip || '').toLowerCase().includes(s) ||
                     (a.isp || '').toLowerCase().includes(s) ||
                     (a.county || '').toLowerCase().includes(s) ||
-                    ((a.ipqs && a.ipqs.label) || '').toLowerCase().includes(s) ||
                     ((a.ipapi && a.ipapi.label) || '').toLowerCase().includes(s)
                 );
             }
             if (accountSort.value.field) {
                 result = [...result].sort((a, b) => {
-                    if (accountSort.value.field === 'ipqs') {
-                        const scoreA = a.ipqs ? Number(a.ipqs.score) : -1;
-                        const scoreB = b.ipqs ? Number(b.ipqs.score) : -1;
-                        return accountSort.value.desc ? scoreB - scoreA : scoreA - scoreB;
-                    }
                     if (accountSort.value.field === 'ipapi') {
                         const rank = (x) => !x ? -1 : x.level === 'danger' ? 3 : x.level === 'warn' ? 2 : 1;
                         const rA = rank(a.ipapi);
@@ -2575,8 +2261,6 @@ createApp({
                 excludedList
             };
 
-            const prevPoolIds = new Set(pool.value.map(n => normalizeNodeId(n.id)));
-            const hadPreviousPool = prevPoolIds.size > 0;
             const loggedIds = new Set(nodeLogs.value.map(l => normalizeNodeId(l.id)));
 
             nodosVistosApi.value = Array.from(vistosSet);
@@ -2585,26 +2269,18 @@ createApp({
             const usedIds = new Set(accounts.value.map(a => normalizeNodeId(a.nodeId)).filter(Boolean));
 
             const rawPool = [];
-            const newlyDetected = [];
             currentPoolMap.forEach(n => {
                 if (!blockedIds.has(n.id) && !usedIds.has(n.id)) {
                     rawPool.push(n);
-                    if (hadPreviousPool && !prevPoolIds.has(n.id) && !loggedIds.has(n.id)) {
-                        newlyDetected.push(n.id);
-                    }
                 }
             });
 
-            if (hadPreviousPool) {
-                newExtractionIds.value = newlyDetected;
-            }
             pool.value = rawPool;
             nowTick.value = Date.now();
             const unanalyzedCount = rawPool.filter(n => !loggedIds.has(n.id)).length;
             return {
                 cleanCount: rawPool.length,
                 unanalyzedCount,
-                newCount: newlyDetected.length,
                 acceptedIsps: acceptedList.length,
                 excludedIsps: excludedList.length,
                 excludedNodes: excludedNodesTotal
@@ -2636,7 +2312,7 @@ createApp({
 
                 const stats = processNodeData(nodos);
                 lastFetchInfo.value = { source: silent ? 'Auto 10m · RIPE' : 'En Vivo · RIPE Verificado', timestamp: Date.now() };
-                showStatus(stats.newCount > 0 ? `+${stats.newCount} nodo(s) nuevo(s) en esta extracción · ${stats.unanalyzedCount} sin analizar en Radar (${formatVeTime(Date.now(), false)} VE).` : `${stats.cleanCount} nodos en Radar · ${stats.unanalyzedCount} sin analizar en Logs.`, 5500);
+                showStatus(`${stats.cleanCount} nodos en Radar · ${stats.unanalyzedCount} sin analizar (${formatVeTime(Date.now(), false)} VE).`, 4500);
             } catch (e) {
                 const motivo = e.name === 'AbortError' ? 'Tiempo de espera agotado (15s)' : e.message;
                 console.warn('Error consultando Worker de Cloudflare:', e);
@@ -2696,37 +2372,21 @@ createApp({
             });
         };
 
-        // --- TABLA LOGS POR API ---
-        const getLogDetectorType = (item) => {
-            if (!item) return 'sin_datos';
-            const ipapiBad = Boolean(item.ipapi && (item.ipapi.level === 'danger' || item.ipapi.level === 'warn'));
-            const ipqsBad = Boolean(item.ipqs && (isIpqsBurned(item.ipqs) || Number(item.ipqs.score || 0) >= 40));
-            if (ipapiBad && ipqsBad) return 'ambos';
-            if (ipapiBad) return 'ipapi';
-            if (ipqsBad) return 'ipqs';
-            if (hasIpCollision24(item.ip)) return 'colision';
-            if (item.ipapi || item.ipqs) return 'limpia';
-            return 'sin_datos';
+        // --- TABLA LOGS (100% IPAPI.IS · RESIDENCIAL PURO PRIMERO) ---
+        const parseAbuserNum = (ipapi) => {
+            if (!ipapi || !ipapi.abuserScore) return 999;
+            const m = String(ipapi.abuserScore).match(/([0-9]+(?:\.[0-9]+)?)/);
+            return m ? parseFloat(m[1]) : 999;
         };
 
-        const getLogDetectorLabel = (item) => {
-            const t = getLogDetectorType(item);
-            if (t === 'ambos') return 'Ambas APIs';
-            if (t === 'ipapi') return 'Solo ipapi.is';
-            if (t === 'ipqs') return 'Solo IPQS';
-            if (t === 'colision') return 'Choque /24';
-            if (t === 'limpia') return 'Sin alertas';
-            return 'Pendiente';
-        };
-
-        const getLogDetectorBadgeClass = (item) => {
-            const t = getLogDetectorType(item);
-            if (t === 'ambos') return 'bg-rose-900/60 text-rose-200 border-rose-600/70';
-            if (t === 'ipapi') return 'bg-sky-900/50 text-sky-300 border-sky-700/60';
-            if (t === 'ipqs') return 'bg-teal-900/50 text-teal-300 border-teal-700/60';
-            if (t === 'colision') return 'bg-amber-900/50 text-amber-300 border-amber-700/60';
-            if (t === 'limpia') return 'bg-emerald-900/50 text-emerald-300 border-emerald-700/60';
-            return 'bg-slate-800 text-slate-400 border-slate-700';
+        const getLogCategory = (item) => {
+            if (!item || !item.ipapi) return 'marked';
+            const clean = item.ipapi.level === 'clean';
+            if (!clean) return 'marked';
+            const isIsp = String(item.ipapi.companyType || '').toLowerCase() === 'isp';
+            const collision = hasIpCollision24(item.ip);
+            if (isIsp && !collision) return 'limpia_isp';
+            return 'limpia_other';
         };
 
         const getIpapiDetailText = (ipapi) => {
@@ -2737,17 +2397,6 @@ createApp({
             if (ipapi.vpnLastSeen) parts.push(`visto ${ipapi.vpnLastSeen}`);
             if (ipapi.isMobile) parts.push('móvil');
             return parts.join(' · ') || '—';
-        };
-
-        const getIpqsDetailText = (ipqs) => {
-            if (!ipqs) return '';
-            const flags = [];
-            if (ipqs.proxy) flags.push('proxy');
-            if (ipqs.vpn) flags.push('vpn');
-            if (ipqs.tor) flags.push('tor');
-            if (ipqs.recentAbuse) flags.push('abuso');
-            if (ipqs.botStatus) flags.push('bot');
-            return flags.length > 0 ? flags.join(' · ') : 'sin alertas';
         };
 
         const formatLogDate = (ts) => {
@@ -2787,7 +2436,7 @@ createApp({
 
         const clearAllLogs = () => {
             if (nodeLogs.value.length === 0) return;
-            if (!confirm(`Esto eliminará los ${nodeLogs.value.length} registros de Logs. ¿Continuar?`)) return;
+            if (!confirm(`Esto eliminará los ${nodeLogs.value.length} registros de Logs (el scanner volvería a probar los que ya habías descartado). ¿Continuar?`)) return;
             nodeLogs.value = [];
             showStatus('Logs vaciados.');
         };
@@ -2803,31 +2452,30 @@ createApp({
             return map;
         });
 
-        const newExtractionIdsSet = computed(() => new Set(newExtractionIds.value.map(normalizeNodeId)));
-
         const logCounts = computed(() => {
-            const c = { ipapi: 0, ipqs: 0, ambos: 0, colision: 0, limpia: 0 };
+            const c = { limpiaIsp: 0, limpiaOther: 0, marked: 0 };
             nodeLogs.value.forEach(item => {
-                const t = getLogDetectorType(item);
-                if (t === 'ipapi') c.ipapi++;
-                else if (t === 'ipqs') c.ipqs++;
-                else if (t === 'ambos') c.ambos++;
-                else if (t === 'colision') c.colision++;
-                else if (t === 'limpia') c.limpia++;
+                const cat = getLogCategory(item);
+                if (cat === 'limpia_isp') c.limpiaIsp++;
+                else if (cat === 'limpia_other') c.limpiaOther++;
+                else c.marked++;
             });
             return c;
         });
 
         const toggleLogSort = (field) => {
             if (logSort.value.field === field) logSort.value.desc = !logSort.value.desc;
-            else { logSort.value.field = field; logSort.value.desc = true; }
+            else {
+                logSort.value.field = field;
+                logSort.value.desc = field === 'testedAt' || field === 'q_score';
+            }
             reinitIcons();
         };
 
         const filteredLogs = computed(() => {
             let list = nodeLogs.value;
             if (logApiFilter.value !== 'all') {
-                list = list.filter(item => getLogDetectorType(item) === logApiFilter.value);
+                list = list.filter(item => getLogCategory(item) === logApiFilter.value);
             }
             if (logSearch.value.trim()) {
                 const q = normalizeSearchText(logSearch.value);
@@ -2836,56 +2484,73 @@ createApp({
                         item.id,
                         item.city,
                         item.ip,
+                        item.q_score,
                         item.detectedIsp,
                         item.asn_isp,
                         item.county,
                         item.nota,
-                        item.ipapi ? `${item.ipapi.label} ${item.ipapi.companyType} ${item.ipapi.abuserScore}` : '',
-                        item.ipqs ? `${item.ipqs.score} ${item.ipqs.label}` : '',
-                        getLogDetectorLabel(item)
+                        item.ipapi ? `${item.ipapi.label} ${item.ipapi.companyType} ${item.ipapi.abuserScore}` : ''
                     ].join(' '));
                     return haystack.includes(q);
                 });
             }
             const field = logSort.value.field;
             const desc = logSort.value.desc;
-            const ipapiRank = (x) => !x ? -1 : x.level === 'danger' ? 3 : x.level === 'warn' ? 2 : 1;
-            const detRank = (it) => {
-                const t = getLogDetectorType(it);
-                return t === 'ambos' ? 5 : t === 'ipqs' ? 4 : t === 'ipapi' ? 3 : t === 'colision' ? 2 : t === 'limpia' ? 1 : 0;
+            const catRank = (it) => {
+                const c = getLogCategory(it);
+                return c === 'limpia_isp' ? 0 : c === 'limpia_other' ? 1 : 2;
+            };
+            const typeRank = (it) => {
+                const t = String((it.ipapi && it.ipapi.companyType) || '').toLowerCase();
+                return t === 'isp' ? 0 : t === 'business' ? 1 : 2;
             };
             return [...list].sort((a, b) => {
+                if (field === 'best') {
+                    const cr = catRank(a) - catRank(b);
+                    if (cr !== 0) return cr;
+                    const ab = parseAbuserNum(a.ipapi) - parseAbuserNum(b.ipapi);
+                    if (ab !== 0) return ab;
+                    const qDiff = parseFloat(b.q_score || 0) - parseFloat(a.q_score || 0);
+                    if (qDiff !== 0) return qDiff;
+                    return Number(b.testedAt || 0) - Number(a.testedAt || 0);
+                }
                 let cmp = 0;
                 if (field === 'testedAt') cmp = Number(a.testedAt || 0) - Number(b.testedAt || 0);
-                else if (field === 'ipqs') cmp = (a.ipqs ? Number(a.ipqs.score) : -1) - (b.ipqs ? Number(b.ipqs.score) : -1);
-                else if (field === 'ipapi') cmp = ipapiRank(a.ipapi) - ipapiRank(b.ipapi);
-                else if (field === 'detector') cmp = detRank(a) - detRank(b);
+                else if (field === 'q_score') cmp = parseFloat(a.q_score || 0) - parseFloat(b.q_score || 0);
+                else if (field === 'type') cmp = typeRank(a) - typeRank(b);
+                else if (field === 'abuser') {
+                    const cr = catRank(a) - catRank(b);
+                    cmp = cr !== 0 ? cr : (parseAbuserNum(a.ipapi) - parseAbuserNum(b.ipapi));
+                }
                 return desc ? -cmp : cmp;
             });
         });
 
         const exportLogsExcel = () => {
-            if (nodeLogs.value.length === 0) return;
-            const rows = [['Fecha (VE)', 'Nodo ID', 'Ciudad', 'ISP', 'IP', 'ipapi.is', 'Detalle ipapi.is', 'IPQS Score', 'IPQS Etiqueta', 'Detector', 'Nota']];
+            if (filteredLogs.value.length === 0) return;
+            const rows = [['Fecha (VE)', 'Nodo ID', 'Ciudad', 'ISP', 'Score (Q)', 'IP', 'Tipo', 'ipapi.is', 'Abuser Score', 'Detalle', 'Estado', 'Nota']];
             filteredLogs.value.forEach(item => {
+                const cat = getLogCategory(item);
+                const estado = cat === 'limpia_isp' ? 'LIMPIA ISP' : cat === 'limpia_other' ? 'Business/Choque' : 'Marcada';
                 rows.push([
                     formatLogDate(item.testedAt),
                     item.id || '',
                     item.city || '',
                     (item.detectedIsp && item.detectedIsp !== 'Desconocido') ? item.detectedIsp : (item.asn_isp || ''),
+                    item.q_score || '',
                     item.ip || '',
+                    (item.ipapi && item.ipapi.companyType) ? item.ipapi.companyType : '',
                     item.ipapi ? item.ipapi.label : '',
+                    (item.ipapi && item.ipapi.abuserScore) ? item.ipapi.abuserScore : '',
                     item.ipapi ? getIpapiDetailText(item.ipapi) : '',
-                    item.ipqs ? item.ipqs.score : '',
-                    item.ipqs ? item.ipqs.label : '',
-                    getLogDetectorLabel(item),
+                    estado,
                     item.nota || ''
                 ]);
             });
             const hoja = XLSX.utils.aoa_to_sheet(rows);
             hoja['!cols'] = [
-                { wch: 15 }, { wch: 16 }, { wch: 18 }, { wch: 24 }, { wch: 16 },
-                { wch: 16 }, { wch: 28 }, { wch: 11 }, { wch: 14 }, { wch: 12 }, { wch: 22 }
+                { wch: 16 }, { wch: 16 }, { wch: 18 }, { wch: 24 }, { wch: 10 },
+                { wch: 16 }, { wch: 10 }, { wch: 16 }, { wch: 18 }, { wch: 28 }, { wch: 15 }, { wch: 20 }
             ];
             const libro = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(libro, hoja, 'Logs');
@@ -2929,7 +2594,6 @@ createApp({
             acc.isp = (sandboxNode && sandboxNode.detectedIsp && sandboxNode.detectedIsp !== 'Desconocido') ? sandboxNode.detectedIsp : 'Desconocido';
             acc.county = (sandboxNode && sandboxNode.county && sandboxNode.county !== 'Desconocido') ? sandboxNode.county : 'Desconocido';
             acc.previousIp = null;
-            acc.ipqs = (sandboxNode && sandboxNode.ipqs) ? { ...sandboxNode.ipqs } : null;
             acc.ipapi = (sandboxNode && sandboxNode.ipapi) ? { ...sandboxNode.ipapi } : null;
             showAccountSelectModal.value = false;
             if (sandboxNode) {
@@ -2968,14 +2632,6 @@ createApp({
 
         const unanalyzedPoolCount = computed(() =>
             baseCleanPool.value.filter(n => !loggedNodeIdsSet.value.has(n.id)).length
-        );
-
-        const newUnanalyzedCount = computed(() =>
-            baseCleanPool.value.filter(n => !loggedNodeIdsSet.value.has(n.id) && newExtractionIdsSet.value.has(n.id)).length
-        );
-
-        const analyzedInPoolCount = computed(() =>
-            baseCleanPool.value.filter(n => loggedNodeIdsSet.value.has(n.id)).length
         );
 
         const top5PoolCount = computed(() =>
@@ -3058,12 +2714,8 @@ createApp({
         const filteredPool = computed(() => {
             let result = baseCleanPool.value;
 
-            if (poolStatusFilter.value === 'unanalyzed') {
+            if (hideLoggedInPool.value) {
                 result = result.filter(n => !loggedNodeIdsSet.value.has(n.id));
-            } else if (poolStatusFilter.value === 'new') {
-                result = result.filter(n => !loggedNodeIdsSet.value.has(n.id) && newExtractionIdsSet.value.has(n.id));
-            } else if (poolStatusFilter.value === 'logged') {
-                result = result.filter(n => loggedNodeIdsSet.value.has(n.id));
             }
 
             if (poolFilters.value.nodeId) {
@@ -3359,21 +3011,19 @@ createApp({
             currentTab, isSidebarOpen, toggleSidebar, selectTab, isAuthenticated, loginPasswordInput, loginError, isLoggingIn, submitLogin, logout, cloudStatus, syncFromCloud, accounts, pool, blacklist, syncStatus, bulkBlacklistText,
             collisionCount, hasCollision, addAccount, removeAccount, deleteAllAccounts, processBulkBlacklist, removeBlacklistNode,
             fetchMysteriumAPI, importPoolJSON, copyToClipboard, burnDirectlyFromPool, burnNodeFromAccount,
-            liveVeTime, liveVeShortDate, liveVeFullDate, formatVeDateTimeFull, filteredPool, poolFilters, poolStatusFilter, poolSort, togglePoolSort, lastFetchBadge,
-            totalPoolCount, unanalyzedPoolCount, newUnanalyzedCount, analyzedInPoolCount, newExtractionIdsSet, logsByIdMap, top5PoolCount, fixedPoolCount, mobilePoolCount, availableIspOptions, ispDropdownOpen, ispSearchQuery, ispSearchInput, filteredIspOptions, selectedIspLabel, toggleIspDropdown, selectIspOption, selectFirstMatchingIsp,
+            liveVeTime, liveVeShortDate, liveVeFullDate, formatVeDateTimeFull, filteredPool, poolFilters, hideLoggedInPool, poolSort, togglePoolSort, lastFetchBadge,
+            totalPoolCount, unanalyzedPoolCount, logsByIdMap, top5PoolCount, fixedPoolCount, mobilePoolCount, availableIspOptions, ispDropdownOpen, ispSearchQuery, ispSearchInput, filteredIspOptions, selectedIspLabel, toggleIspDropdown, selectIspOption, selectFirstMatchingIsp,
             ispAudit, showAuditModal, openAuditModal,
             processedAccounts, accountSearch, accountSort, toggleAccountSort,
-            analyzingUid, isScanningRisk, isValidIpForRisk, isIpqsBurned, analyzeAccountRisk, analyzeAllPendingRisk,
-            analyzingIpapiUid, isScanningIpapi, analyzeAccountIpapi, analyzeAllPendingIpapi, ipapiQuotaState, IPAPI_DAILY_LIMIT,
-            autoNodesEnabled, autoIpEnabled, toggleAutoNodes, toggleAutoIp,
-            quotaState, IPQS_DAILY_LIMIT, IPQS_AUTO_BUDGET, dynamicIpCooldownMinutes, monitoredCleanAccounts, burnedAlerts, dismissBurnedAlerts,
+            isValidIpForRisk, analyzingIpapiUid, isScanningIpapi, analyzeAccountIpapi, analyzeAllPendingIpapi, ipapiQuotaState, IPAPI_DAILY_LIMIT,
+            autoNodesEnabled, toggleAutoNodes, burnedAlerts, dismissBurnedAlerts,
             showBulkLoadModal, bulkLoadText, bulkReplaceExisting, processBulkLoad, fetchSingleISP, forceEnrichmentSweep,
             ispStats, autoDetectIP, manualIPCheck, undoIp,
             showAccountSelectModal, nodeToAssign, nodeToAssignCity, openAccountSelectModal, confirmAssign,
             downloadBackup, restoreBackup, isFetchingPool,
             maxPorCiudad, cityCounts, cuentasEnCiudad,
             blacklistActivos, blacklistArchivados, showArchivedQuarantine, toggleArchivedQuarantine, exportQuarantineExcel,
-            hasIpCollision24, nodeLogs, logApiFilter, logSearch, logSort, toggleLogSort, loggedNodeIdsSet, logCounts, filteredLogs, getLogDetectorType, getLogDetectorLabel, getLogDetectorBadgeClass, getIpapiDetailText, getIpqsDetailText, formatLogDate, burnFromLogs, removeLogItem, clearAllLogs, exportLogsExcel,
+            hasIpCollision24, nodeLogs, logApiFilter, logSearch, logSort, toggleLogSort, loggedNodeIdsSet, logCounts, filteredLogs, getLogCategory, getIpapiDetailText, formatLogDate, burnFromLogs, removeLogItem, clearAllLogs, exportLogsExcel,
             showEncuestasModal, encuestasBloqueadas, encuestaBusqueda, bulkEncuestasText,
             openEncuestasModal, resultadosBusquedaEncuesta, cargarCodigosEncuesta, eliminarCodigoEncuesta, eliminarTodasEncuestas
         };

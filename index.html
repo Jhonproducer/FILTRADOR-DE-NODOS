@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#0f172a">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,17 +15,18 @@
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <style>
         [v-cloak] { display: none; }
+        html, body { height: 100%; width: 100%; overflow-x: hidden; }
         body { font-family: 'Space Grotesk', sans-serif; }
-        ::-webkit-scrollbar { width: 6px; height: 6px; }
-        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar { width: 7px; height: 7px; }
+        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
         ::-webkit-scrollbar-thumb { background: #4f46e5; border-radius: 10px; }
         ::-webkit-scrollbar-thumb:hover { background: #4338ca; }
         .fade-enter-active, .fade-leave-active { transition: opacity 0.2s ease; }
         .fade-enter-from, .fade-leave-to { opacity: 0; }
     </style>
 </head>
-<body class="bg-slate-900 text-slate-200 font-sans h-screen flex overflow-hidden antialiased selection:bg-indigo-500 selection:text-white">
-    <div id="app" v-cloak class="w-full flex h-full relative">
+<body class="bg-slate-900 text-slate-200 font-sans h-[100dvh] w-full flex overflow-hidden antialiased selection:bg-indigo-500 selection:text-white">
+    <div id="app" v-cloak class="w-full min-w-0 flex h-full relative">
 
         <!-- PANTALLA DE ACCESO (CLOUDFLARE D1) -->
         <div v-if="!isAuthenticated" class="fixed inset-0 z-50 bg-slate-950 flex items-center justify-center p-4">
@@ -66,123 +67,146 @@
         </div>
 
         <template v-else>
-        <!-- FONDO OSCURO EN MÓVIL AL ABRIR SIDEBAR -->
-        <div v-if="isSidebarOpen" @click="isSidebarOpen = false" class="fixed inset-0 bg-black/70 z-30 md:hidden"></div>
+        <!-- FONDO OSCURO EN PANTALLAS PEQUEÑAS / ZOOM ALTO AL ABRIR SIDEBAR -->
+        <div v-if="isSidebarOpen" @click="isSidebarOpen = false" class="fixed inset-0 bg-black/70 z-30 lg:hidden"></div>
 
-        <!-- SIDEBAR ENTERPRISE (RETRÁCTIL + DRAWER EN MÓVIL) -->
-        <aside :style="{ width: isSidebarOpen ? '18rem' : '0px', opacity: isSidebarOpen ? 1 : 0 }" class="bg-black border-r border-slate-800 flex flex-col h-full shadow-2xl fixed inset-y-0 left-0 z-40 md:relative md:z-20 shrink-0 transition-all duration-300 overflow-hidden">
-            <div class="w-72 flex flex-col h-full absolute inset-0">
-                <div class="p-8 pb-6 border-b border-slate-800 flex flex-col items-center text-center">
-                    <div class="w-16 h-16 bg-indigo-600 rounded-2xl flex items-center justify-center mb-4 shadow-[0_0_20px_rgba(79,70,229,0.4)]">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-white">
+        <!-- SIDEBAR RESPONSIVE (RETRÁCTIL + SCROLLABLE PARA CUALQUIER ZOOM) -->
+        <aside :style="{ width: isSidebarOpen ? '16.5rem' : '0px', opacity: isSidebarOpen ? 1 : 0 }" class="bg-black border-r border-slate-800 flex flex-col h-full shadow-2xl fixed inset-y-0 left-0 z-40 lg:relative lg:z-20 shrink-0 transition-all duration-300 overflow-hidden">
+            <div class="w-[16.5rem] flex flex-col h-full overflow-y-auto">
+                <div class="p-6 pb-5 border-b border-slate-800 flex flex-col items-center text-center shrink-0">
+                    <div class="w-14 h-14 bg-indigo-600 rounded-2xl flex items-center justify-center mb-3 shadow-[0_0_20px_rgba(79,70,229,0.4)]">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-white">
                             <path d="M12 2a8 8 0 0 0-8 8c0 5.5 4.5 11 8 12 3.5-1 8-6.5 8-12a8 8 0 0 0-8-8Z"/>
                             <ellipse cx="9" cy="11" rx="2" ry="1.3" transform="rotate(20 9 11)" fill="currentColor"/>
                             <ellipse cx="15" cy="11" rx="2" ry="1.3" transform="rotate(-20 15 11)" fill="currentColor"/>
                             <path d="M10 16.5c1.3.7 2.7.7 4 0"/>
                         </svg>
                     </div>
-                    <h1 class="text-2xl font-black tracking-widest text-white">ALIENS<span class="text-indigo-500">.sys</span></h1>
-                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-2 font-bold">Protocolo v6.3 · Logs + D1</p>
+                    <h1 class="text-xl font-black tracking-widest text-white">ALIENS<span class="text-indigo-500">.sys</span></h1>
+                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-1.5 font-bold">v7.0 · Cloudflare D1 · VET</p>
                 </div>
 
-                <nav class="flex-1 px-4 py-6 space-y-3">
-                    <button @click="selectTab('dashboard')" :class="{'bg-indigo-600 text-white shadow-lg': currentTab === 'dashboard', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'dashboard'}" class="w-full flex items-center gap-3 px-5 py-4 rounded-xl text-sm font-bold transition-all duration-200">
-                        <i data-lucide="pie-chart" class="w-5 h-5"></i> Balance de Sistema
+                <nav class="flex-1 px-3 py-4 space-y-2">
+                    <button @click="selectTab('dashboard')" :class="{'bg-indigo-600 text-white shadow-lg': currentTab === 'dashboard', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'dashboard'}" class="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-sm font-bold transition-all duration-200">
+                        <i data-lucide="pie-chart" class="w-4 h-4 shrink-0"></i>
+                        <span class="truncate">Balance de Sistema</span>
                     </button>
-                    <button @click="selectTab('accounts')" :class="{'bg-indigo-600 text-white shadow-lg': currentTab === 'accounts', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'accounts'}" class="w-full flex items-center gap-3 px-5 py-4 rounded-xl text-sm font-bold transition-all duration-200">
-                        <i data-lucide="server-cog" class="w-5 h-5"></i> Granja de Cuentas
+                    <button @click="selectTab('accounts')" :class="{'bg-indigo-600 text-white shadow-lg': currentTab === 'accounts', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'accounts'}" class="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-sm font-bold transition-all duration-200">
+                        <i data-lucide="server-cog" class="w-4 h-4 shrink-0"></i>
+                        <span class="truncate">Granja de Cuentas</span>
                     </button>
-                    <button @click="selectTab('pool')" :class="{'bg-indigo-600 text-white shadow-lg': currentTab === 'pool', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'pool'}" class="w-full flex items-center gap-3 px-5 py-4 rounded-xl text-sm font-bold transition-all duration-200">
-                        <i data-lucide="radar" class="w-5 h-5"></i> Radar Mysterium
-                    </button>
-                    <button @click="selectTab('logs')" :class="{'bg-indigo-600 text-white shadow-lg': currentTab === 'logs', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'logs'}" class="w-full flex justify-between items-center px-5 py-4 rounded-xl text-sm font-bold transition-all duration-200">
-                        <div class="flex items-center gap-3">
-                            <i data-lucide="file-text" class="w-5 h-5"></i> Logs
+                    <button @click="selectTab('pool')" :class="{'bg-indigo-600 text-white shadow-lg': currentTab === 'pool', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'pool'}" class="w-full flex justify-between items-center gap-2 px-4 py-3.5 rounded-xl text-sm font-bold transition-all duration-200">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <i data-lucide="radar" class="w-4 h-4 shrink-0"></i>
+                            <span class="truncate">Radar Mysterium</span>
                         </div>
-                        <span v-if="nodeLogs.length" class="bg-slate-700 text-slate-200 text-[10px] font-black px-2 py-0.5 rounded-full">{{ nodeLogs.length }}</span>
+                        <span v-if="newUnanalyzedCount > 0" class="bg-cyan-500 text-slate-950 text-[10px] font-black px-2 py-0.5 rounded-full shrink-0" :title="newUnanalyzedCount + ' nuevo(s) en la última extracción sin analizar'">+{{ newUnanalyzedCount }}</span>
+                        <span v-else-if="unanalyzedPoolCount > 0" class="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-black px-2 py-0.5 rounded-full shrink-0" :title="unanalyzedPoolCount + ' nodo(s) pendientes de analizar con el script'">{{ unanalyzedPoolCount }}</span>
                     </button>
-                    <button @click="selectTab('blacklist')" :class="{'bg-rose-600 text-white shadow-lg': currentTab === 'blacklist', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'blacklist'}" class="w-full flex justify-between items-center px-5 py-4 rounded-xl text-sm font-bold transition-all duration-200">
-                        <div class="flex items-center gap-3">
-                            <i data-lucide="shield-alert" class="w-5 h-5"></i> Zona Cuarentena
+                    <button @click="selectTab('logs')" :class="{'bg-indigo-600 text-white shadow-lg': currentTab === 'logs', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'logs'}" class="w-full flex justify-between items-center gap-2 px-4 py-3.5 rounded-xl text-sm font-bold transition-all duration-200">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <i data-lucide="file-text" class="w-4 h-4 shrink-0"></i>
+                            <span class="truncate">Logs</span>
                         </div>
-                        <span class="bg-rose-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-md">{{ blacklist.length }}</span>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <span v-if="logCounts.limpia > 0" class="bg-emerald-500 text-slate-950 text-[10px] font-black px-1.5 py-0.5 rounded-full" title="Nodos limpios (sin alertas)">{{ logCounts.limpia }}</span>
+                            <span v-if="nodeLogs.length" class="bg-slate-700 text-slate-200 text-[10px] font-black px-2 py-0.5 rounded-full">{{ nodeLogs.length }}</span>
+                        </div>
                     </button>
-                    <button @click="openEncuestasModal" class="w-full flex justify-between items-center px-5 py-4 rounded-xl text-sm font-bold transition-all duration-200 hover:bg-slate-800 hover:text-white text-slate-400" title="Herramienta aparte: control de encuestas que no se pueden abrir">
-                        <div class="flex items-center gap-3">
-                            <i data-lucide="clipboard-x" class="w-5 h-5"></i> Control de Encuestas
+                    <button @click="selectTab('blacklist')" :class="{'bg-rose-600 text-white shadow-lg': currentTab === 'blacklist', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'blacklist'}" class="w-full flex justify-between items-center gap-2 px-4 py-3.5 rounded-xl text-sm font-bold transition-all duration-200">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <i data-lucide="shield-alert" class="w-4 h-4 shrink-0"></i>
+                            <span class="truncate">Zona Cuarentena</span>
                         </div>
-                        <span v-if="encuestasBloqueadas.length" class="bg-amber-500 text-black text-[10px] font-black px-2 py-0.5 rounded-full shadow-md">{{ encuestasBloqueadas.length }}</span>
+                        <span class="bg-rose-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-md shrink-0">{{ blacklist.length }}</span>
+                    </button>
+                    <button @click="openEncuestasModal" class="w-full flex justify-between items-center gap-2 px-4 py-3.5 rounded-xl text-sm font-bold transition-all duration-200 hover:bg-slate-800 hover:text-white text-slate-400" title="Herramienta aparte: control de encuestas que no se pueden abrir">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <i data-lucide="clipboard-x" class="w-4 h-4 shrink-0"></i>
+                            <span class="truncate">Control de Encuestas</span>
+                        </div>
+                        <span v-if="encuestasBloqueadas.length" class="bg-amber-500 text-black text-[10px] font-black px-2 py-0.5 rounded-full shadow-md shrink-0">{{ encuestasBloqueadas.length }}</span>
                     </button>
                 </nav>
 
                 <!-- PANEL DE AUTOMATIZACIÓN EN SIDEBAR -->
-                <div class="p-4 border-t border-slate-800 bg-slate-950/60 space-y-2.5 text-xs">
-                    <div class="flex items-center justify-between">
+                <div class="p-4 border-t border-slate-800 bg-slate-950/60 space-y-2.5 text-xs shrink-0">
+                    <div class="flex items-center justify-between gap-2">
                         <span class="text-slate-400 font-bold">Auto Nodos (10m)</span>
-                        <button @click="toggleAutoNodes" :class="autoNodesEnabled ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400'" class="px-2.5 py-1 rounded-lg font-black text-[10px] transition-colors">
+                        <button @click="toggleAutoNodes" :class="autoNodesEnabled ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400'" class="px-2.5 py-1 rounded-lg font-black text-[10px] transition-colors shrink-0">
                             {{ autoNodesEnabled ? 'ON' : 'OFF' }}
                         </button>
                     </div>
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-2">
                         <span class="text-slate-400 font-bold" :title="'Solo vigila IPs limpias (' + monitoredCleanAccounts.length + ' activas) cada ~' + dynamicIpCooldownMinutes + ' min · Tope auto: ' + IPQS_AUTO_BUDGET + '/día'">Auto IPQS (Limpias)</span>
-                        <button @click="toggleAutoIp" :class="autoIpEnabled ? 'bg-teal-600 text-white' : 'bg-slate-800 text-slate-400'" class="px-2.5 py-1 rounded-lg font-black text-[10px] transition-colors">
+                        <button @click="toggleAutoIp" :class="autoIpEnabled ? 'bg-teal-600 text-white' : 'bg-slate-800 text-slate-400'" class="px-2.5 py-1 rounded-lg font-black text-[10px] transition-colors shrink-0">
                             {{ autoIpEnabled ? 'ON · ' + dynamicIpCooldownMinutes + 'm' : 'OFF' }}
                         </button>
                     </div>
                     <div class="pt-1 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
-                        <span class="text-slate-500 font-bold" title="25 reservadas para auto-vigilancia + 10 libres para tus clics manuales">IPQS Hoy (25+10):</span>
+                        <span class="text-slate-500 font-bold" title="25 reservadas para auto-vigilancia + 10 libres para tus clics manuales (reinicio 12:00 a. m. VET)">IPQS Hoy (25+10):</span>
                         <span class="font-mono font-black" :class="quotaState.used >= IPQS_AUTO_BUDGET ? 'text-rose-400' : 'text-teal-400'">{{ quotaState.used }} / {{ IPQS_DAILY_LIMIT }}</span>
                     </div>
                     <div class="flex items-center justify-between text-[11px]">
-                        <span class="text-slate-500 font-bold" title="Cuota diaria gratis de ipapi.is (requiere API Key gratis en Apps Script)">ipapi.is Hoy:</span>
+                        <span class="text-slate-500 font-bold" title="Cuota diaria de ipapi.is (reinicio horario Venezuela)">ipapi.is Hoy:</span>
                         <span class="font-mono font-black" :class="ipapiQuotaState.used >= 900 ? 'text-rose-400' : 'text-sky-400'">{{ ipapiQuotaState.used }} / {{ IPAPI_DAILY_LIMIT }}</span>
                     </div>
                 </div>
             </div>
         </aside>
 
-        <!-- MAIN CONTENT -->
-        <main class="flex-1 flex flex-col overflow-hidden h-full bg-slate-900 transition-all duration-300">
+        <!-- MAIN CONTENT (min-w-0 evita desbordes al hacer zoom) -->
+        <main class="flex-1 min-w-0 flex flex-col overflow-hidden h-full bg-slate-900 transition-all duration-300">
 
-            <header class="bg-slate-900/80 backdrop-blur-md border-b border-slate-800 px-4 md:px-8 py-4 md:py-5 flex justify-between items-center gap-2 z-10 sticky top-0">
-                <div class="flex items-center gap-3 md:gap-5 min-w-0">
-                    <button @click="toggleSidebar" class="p-2.5 bg-slate-800 hover:bg-indigo-600 text-slate-300 hover:text-white rounded-xl transition-all shadow-md shrink-0">
+            <header class="bg-slate-900/90 backdrop-blur-md border-b border-slate-800 px-3 sm:px-5 lg:px-8 py-3 flex flex-wrap justify-between items-center gap-2 sm:gap-3 z-20 sticky top-0 shrink-0">
+                <div class="flex items-center gap-2.5 sm:gap-4 min-w-0">
+                    <button @click="toggleSidebar" class="p-2 sm:p-2.5 bg-slate-800 hover:bg-indigo-600 text-slate-300 hover:text-white rounded-xl transition-all shadow-md shrink-0" title="Mostrar / ocultar menú">
                         <i data-lucide="menu" class="w-5 h-5"></i>
                     </button>
-                    <h2 class="text-base sm:text-xl md:text-2xl font-black text-white tracking-tight uppercase truncate">
-                        {{ currentTab === 'accounts' ? 'Gestor de Cuentas' : currentTab === 'pool' ? 'Radar de Nodos' : currentTab === 'logs' ? 'Logs de Análisis' : currentTab === 'dashboard' ? 'Balance de Sistema' : 'Zona Cuarentena' }}
+                    <h2 class="text-sm sm:text-lg lg:text-xl font-black text-white tracking-tight uppercase truncate">
+                        {{ currentTab === 'accounts' ? 'Cuentas' : currentTab === 'pool' ? 'Radar de Nodos' : currentTab === 'logs' ? 'Logs' : currentTab === 'dashboard' ? 'Balance de Sistema' : 'Zona Cuarentena' }}
                     </h2>
                 </div>
 
-                <div class="flex items-center gap-2 md:gap-3 shrink-0">
-                    <transition name="fade">
-                        <div v-if="syncStatus" class="hidden lg:flex px-4 py-2 bg-indigo-500/20 text-indigo-400 rounded-full text-xs font-bold border border-indigo-500/50 shadow-sm items-center gap-2">
-                            <i data-lucide="activity" class="w-4 h-4"></i> {{ syncStatus }}
-                        </div>
-                    </transition>
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <!-- RELOJ EN VIVO HORARIO VENEZUELA (UTC-4) -->
+                    <div class="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl bg-slate-950 border border-slate-700/80 flex items-center gap-2 shadow-inner" :title="'Hora oficial Venezuela (America/Caracas · UTC-4) · ' + liveVeFullDate">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+                        <span class="hidden md:inline text-[11px] font-bold text-slate-400">{{ liveVeShortDate }}</span>
+                        <span class="font-mono text-xs sm:text-sm font-black text-white tracking-tight whitespace-nowrap">{{ liveVeTime }}</span>
+                        <span class="text-[10px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-indigo-600/30 text-indigo-300 border border-indigo-500/40">VE</span>
+                    </div>
 
-                    <button @click="syncFromCloud(false)" class="h-10 px-3 flex items-center gap-2 rounded-xl bg-slate-800 hover:bg-indigo-600 text-slate-200 hover:text-white border border-slate-700 transition-colors shadow-sm text-xs font-bold" title="Sincronizar ahora con Cloudflare D1">
+                    <button @click="syncFromCloud(false)" class="h-9 sm:h-10 px-2.5 sm:px-3 flex items-center gap-1.5 sm:gap-2 rounded-xl bg-slate-800 hover:bg-indigo-600 text-slate-200 hover:text-white border border-slate-700 transition-colors shadow-sm text-xs font-bold" title="Sincronizar ahora con Cloudflare D1">
                         <span class="w-2 h-2 rounded-full shrink-0" :class="cloudStatus === 'saving' || cloudStatus === 'loading' ? 'bg-amber-400 animate-pulse' : cloudStatus === 'error' ? 'bg-rose-500' : 'bg-emerald-400'"></span>
-                        <i data-lucide="cloud" class="w-4 h-4"></i>
+                        <i data-lucide="cloud" class="w-4 h-4 shrink-0"></i>
                         <span class="hidden sm:inline">{{ cloudStatus === 'saving' ? 'Guardando...' : cloudStatus === 'loading' ? 'Sincronizando...' : cloudStatus === 'error' ? 'Error Nube' : 'Nube D1' }}</span>
                     </button>
 
-                    <button @click="downloadBackup" class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-emerald-600 text-slate-300 hover:text-white border border-slate-700 transition-colors shadow-sm" title="Descargar respaldo local (.json)">
+                    <button @click="downloadBackup" class="w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-emerald-600 text-slate-300 hover:text-white border border-slate-700 transition-colors shadow-sm shrink-0" title="Descargar respaldo local (.json)">
                         <i data-lucide="download" class="w-4 h-4"></i>
                     </button>
 
-                    <label class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-amber-600 text-slate-300 hover:text-white border border-slate-700 transition-colors shadow-sm cursor-pointer" title="Restaurar desde un archivo local (.json)">
+                    <label class="w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-amber-600 text-slate-300 hover:text-white border border-slate-700 transition-colors shadow-sm cursor-pointer shrink-0" title="Restaurar desde un archivo local (.json)">
                         <i data-lucide="upload" class="w-4 h-4"></i>
                         <input type="file" @change="restoreBackup" accept=".json" class="hidden">
                     </label>
 
-                    <button @click="logout" class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white border border-slate-700 transition-colors shadow-sm" title="Bloquear / Cerrar sesión">
+                    <button @click="logout" class="w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white border border-slate-700 transition-colors shadow-sm shrink-0" title="Bloquear / Cerrar sesión">
                         <i data-lucide="log-out" class="w-4 h-4"></i>
                     </button>
                 </div>
             </header>
 
-            <div class="flex-1 overflow-auto p-4 md:p-8">
+            <!-- NOTIFICACIÓN FLOTANTE (SIEMPRE VISIBLE EN CUALQUIER PANTALLA O ZOOM) -->
+            <transition name="fade">
+                <div v-if="syncStatus" class="fixed bottom-4 right-4 z-[70] max-w-[92vw] sm:max-w-md px-4 py-2.5 bg-slate-950/95 text-indigo-300 rounded-xl text-xs font-bold border border-indigo-500/60 shadow-2xl flex items-center gap-2 backdrop-blur-md">
+                    <span class="w-2 h-2 rounded-full bg-indigo-400 animate-pulse shrink-0"></span>
+                    <span class="break-words">{{ syncStatus }}</span>
+                </div>
+            </transition>
+
+            <div class="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-5 lg:p-6">
 
                 <!-- ALERTA DE IPs QUE SE QUEMARON EN SEGUNDO PLANO -->
                 <div v-if="burnedAlerts.length > 0" class="mb-6 bg-rose-950/70 border border-rose-600/60 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4 shadow-lg">
@@ -201,7 +225,7 @@
                 </div>
 
                 <!-- ==================== VISTA: DASHBOARD GRÁFICO ==================== -->
-                <div v-show="currentTab === 'dashboard'" class="h-full flex flex-col gap-6">
+                <div v-show="currentTab === 'dashboard'" class="flex flex-col gap-5">
                     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                         <div class="bg-slate-800 rounded-2xl border border-slate-700 p-5 flex items-center gap-5 shadow-lg">
                             <div class="w-12 h-12 rounded-xl bg-indigo-500/20 flex items-center justify-center text-indigo-400"><i data-lucide="users" class="w-6 h-6"></i></div>
@@ -259,10 +283,10 @@
                 </div>
 
                 <!-- ==================== VISTA: CUENTAS ==================== -->
-                <div v-show="currentTab === 'accounts'" class="bg-slate-800 rounded-2xl shadow-xl border border-slate-700 flex flex-col h-full overflow-hidden">
-                    <div class="p-6 border-b border-slate-700 flex flex-wrap gap-4 justify-between items-center bg-slate-900/50">
-                        <div class="flex flex-wrap gap-3">
-                            <button @click="addAccount" class="bg-slate-700 hover:bg-slate-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-md flex items-center gap-2">
+                <div v-show="currentTab === 'accounts'" class="bg-slate-800 rounded-2xl shadow-xl border border-slate-700 flex flex-col overflow-hidden">
+                    <div class="p-4 sm:p-5 border-b border-slate-700 flex flex-wrap gap-3 justify-between items-center bg-slate-900/50">
+                        <div class="flex flex-wrap gap-2.5">
+                            <button @click="addAccount" class="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-md flex items-center gap-2">
                                 <i data-lucide="plus" class="w-4 h-4"></i> Añadir Fila
                             </button>
                             <button @click="showBulkLoadModal = true" class="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-lg flex items-center gap-2 shadow-indigo-500/20">
@@ -283,8 +307,8 @@
                             <input type="text" v-model="accountSearch" placeholder="Buscar cuenta, IP, ISP, Región, PROXY o LIMPIA..." class="w-full pl-11 pr-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:border-indigo-500 outline-none transition-all shadow-inner text-white">
                         </div>
                     </div>
-                    <div class="flex-1 overflow-auto">
-                        <table class="w-full text-left border-collapse table-fixed min-w-[1420px]">
+                    <div class="w-full overflow-x-auto max-h-[72dvh] overflow-y-auto">
+                        <table class="w-full text-left border-collapse min-w-[1180px]">
                             <thead class="sticky top-0 z-10 bg-slate-900 shadow-md border-b border-slate-700">
                                 <tr class="text-slate-400 text-[11px] uppercase tracking-widest">
                                     <th class="p-4 font-bold w-[8%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('name')">Cuenta <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
@@ -380,51 +404,75 @@
                 </div>
 
                 <!-- ==================== VISTA: POOL (RADAR EN VIVO · RIPE VERIFICADO) ==================== -->
-                <div v-show="currentTab === 'pool'" class="bg-slate-800 rounded-2xl shadow-xl border border-slate-700 flex flex-col">
-                    <div class="p-6 bg-slate-900/50 border-b border-slate-700 flex flex-col gap-4">
-                        <div class="flex flex-wrap justify-between items-center gap-4">
-
-                            <div class="flex flex-wrap gap-3">
-                                <button @click="fetchMysteriumAPI(false)" :disabled="isFetchingPool" :class="isFetchingPool ? 'opacity-50 cursor-not-allowed' : 'hover:bg-indigo-500'" class="bg-indigo-600 text-white px-6 py-3 rounded-xl text-sm font-black transition-all shadow-[0_0_15px_rgba(79,70,229,0.45)] flex items-center gap-2.5" title="Trae en vivo solo ISPs residenciales y móviles verificadas en RIPE NCC / Ofcom">
-                                    <i data-lucide="zap" class="w-5 h-5"></i> {{ isFetchingPool ? 'Extrayendo en vivo...' : 'Extraer en Vivo' }}
+                <div v-show="currentTab === 'pool'" class="bg-slate-800 rounded-2xl shadow-xl border border-slate-700 flex flex-col overflow-hidden">
+                    <div class="p-4 sm:p-5 bg-slate-900/50 border-b border-slate-700 flex flex-col gap-3.5">
+                        <!-- BARRA PRINCIPAL DE EXTRACCIÓN Y ESTADO -->
+                        <div class="flex flex-wrap justify-between items-center gap-3">
+                            <div class="flex flex-wrap gap-2.5">
+                                <button @click="fetchMysteriumAPI(false)" :disabled="isFetchingPool" :class="isFetchingPool ? 'opacity-50 cursor-not-allowed' : 'hover:bg-indigo-500'" class="bg-indigo-600 text-white px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition-all shadow-[0_0_15px_rgba(79,70,229,0.45)] flex items-center gap-2" title="Trae en vivo solo ISPs residenciales y móviles verificadas en RIPE NCC / Ofcom">
+                                    <i data-lucide="zap" class="w-4 h-4 shrink-0"></i> {{ isFetchingPool ? 'Extrayendo...' : 'Extraer en Vivo' }}
                                 </button>
 
-                                <label class="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-3 rounded-xl text-sm font-black transition-all shadow-[0_0_15px_rgba(16,185,129,0.4)] flex items-center gap-2.5 cursor-pointer" title="Respaldo: subir un archivo JSON descargado manualmente">
-                                    <i data-lucide="upload-cloud" class="w-5 h-5"></i> Subir JSON Manual
+                                <label class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition-all shadow-[0_0_15px_rgba(16,185,129,0.4)] flex items-center gap-2 cursor-pointer" title="Respaldo: subir un archivo JSON descargado manualmente">
+                                    <i data-lucide="upload-cloud" class="w-4 h-4 shrink-0"></i> Subir JSON
                                     <input type="file" @change="importPoolJSON" accept=".json" class="hidden">
                                 </label>
-
-                                <button @click="openSandboxModal" class="bg-teal-600 hover:bg-teal-500 text-white px-5 py-3 rounded-xl text-sm font-black transition-all shadow-[0_0_15px_rgba(13,148,136,0.4)] flex items-center gap-2.5" title="Abrir Sandbox de pruebas">
-                                    <i data-lucide="flask-conical" class="w-5 h-5"></i>
-                                    <span>Sandbox</span>
-                                    <span class="bg-black/30 text-teal-100 text-xs font-mono font-black px-2 py-0.5 rounded-full">{{ verificados.length }}</span>
-                                </button>
                             </div>
 
-                            <div class="flex flex-wrap items-center gap-2.5">
-                                <span v-if="lastFetchBadge" :class="lastFetchBadge.stale ? 'bg-amber-900/30 text-amber-300 border-amber-700/50' : 'bg-emerald-900/30 text-emerald-300 border-emerald-700/50'" class="text-xs font-bold px-3.5 py-2 rounded-xl border flex items-center gap-2">
-                                    <span class="w-2 h-2 rounded-full" :class="lastFetchBadge.stale ? 'bg-amber-400' : 'bg-emerald-400'"></span>
-                                    {{ lastFetchBadge.text }}
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span v-if="lastFetchBadge" :class="lastFetchBadge.stale ? 'bg-amber-900/30 text-amber-300 border-amber-700/50' : 'bg-emerald-900/30 text-emerald-300 border-emerald-700/50'" class="text-xs font-bold px-3 py-1.5 rounded-xl border flex items-center gap-2">
+                                    <span class="w-2 h-2 rounded-full shrink-0" :class="lastFetchBadge.stale ? 'bg-amber-400' : 'bg-emerald-400'"></span>
+                                    <span>{{ lastFetchBadge.text }}</span>
                                 </span>
 
-                                <button v-if="ispAudit && (ispAudit.acceptedIsps > 0 || ispAudit.excludedIsps > 0)" @click="openAuditModal" class="text-xs font-bold bg-slate-900 hover:bg-slate-800 px-3.5 py-2 rounded-xl border border-slate-700 hover:border-indigo-500 transition-colors flex items-center gap-2" title="Haz clic para ver el listado exacto de ISPs aceptadas y excluidas">
+                                <button v-if="ispAudit && (ispAudit.acceptedIsps > 0 || ispAudit.excludedIsps > 0)" @click="openAuditModal" class="text-xs font-bold bg-slate-900 hover:bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-700 hover:border-indigo-500 transition-colors flex items-center gap-2" title="Ver listado de ISPs aceptadas y excluidas">
                                     <span class="text-emerald-400">✓ {{ ispAudit.acceptedIsps }} ISPs ({{ ispAudit.acceptedNodes }})</span>
                                     <span class="text-slate-600">|</span>
-                                    <span class="text-rose-400">✕ {{ ispAudit.excludedIsps }} excluidas ({{ ispAudit.excludedNodes }})</span>
+                                    <span class="text-rose-400">✕ {{ ispAudit.excludedIsps }} excluidas</span>
                                 </button>
 
-                                <span class="text-xs font-bold text-slate-400 bg-slate-900 px-4 py-2 rounded-xl border border-slate-700 uppercase tracking-wider">Nodos Seguros: <strong class="text-white">{{ filteredPool.length }}</strong></span>
+                                <span class="text-xs font-bold text-slate-400 bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-700 uppercase tracking-wider">Mostrando: <strong class="text-white">{{ filteredPool.length }}</strong></span>
                             </div>
                         </div>
 
-                        <div class="grid grid-cols-1 md:grid-cols-6 gap-4 bg-slate-800 p-3 rounded-xl border border-slate-700">
+                        <!-- AVISO DE NODOS NUEVOS DETECTADOS EN LA ÚLTIMA EXTRACCIÓN -->
+                        <div v-if="newUnanalyzedCount > 0" class="bg-cyan-950/60 border border-cyan-600/60 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+                            <div class="flex items-center gap-2.5 text-xs">
+                                <span class="px-2 py-0.5 rounded-md bg-cyan-500 text-slate-950 font-black uppercase text-[10px]">NUEVOS</span>
+                                <span class="text-cyan-100 font-bold">
+                                    Entraron <strong class="text-white">+{{ newUnanalyzedCount }}</strong> nodo(s) nuevo(s) en la última extracción ({{ unanalyzedPoolCount }} sin analizar en total) — ya puedes correr el script en tu PC.
+                                </span>
+                            </div>
+                            <button @click="poolStatusFilter = poolStatusFilter === 'new' ? 'all' : 'new'" class="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-black transition-colors shrink-0">
+                                {{ poolStatusFilter === 'new' ? 'Ver todos' : 'Ver solo nuevos' }}
+                            </button>
+                        </div>
+
+                        <!-- CONTADORES Y FILTRO DE ESTADO PARA EL SCRIPT -->
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button @click="poolStatusFilter = 'all'" :class="poolStatusFilter === 'all' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors">
+                                Todos ({{ totalPoolCount }})
+                            </button>
+                            <button @click="poolStatusFilter = 'unanalyzed'" :class="poolStatusFilter === 'unanalyzed' ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-slate-900 text-amber-300 border-amber-700/60 hover:bg-slate-800'" class="px-3 py-1.5 rounded-xl text-xs font-black border transition-colors" title="Nodos del Radar que todavía no han pasado por el script (no están en Logs)">
+                                Pendientes de script ({{ unanalyzedPoolCount }})
+                            </button>
+                            <button @click="poolStatusFilter = 'new'" :class="poolStatusFilter === 'new' ? 'bg-cyan-500 text-slate-950 border-cyan-400' : 'bg-slate-900 text-cyan-300 border-cyan-700/60 hover:bg-slate-800'" class="px-3 py-1.5 rounded-xl text-xs font-black border transition-colors" title="Nodos que aparecieron nuevos en la última extracción y no están en Logs">
+                                Nuevos extracción (+{{ newUnanalyzedCount }})
+                            </button>
+                            <button @click="poolStatusFilter = 'logged'" :class="poolStatusFilter === 'logged' ? 'bg-slate-600 text-white border-slate-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors">
+                                Ya en Logs ({{ analyzedInPoolCount }})
+                            </button>
+                        </div>
+
+                        <!-- FILTROS RESPONSIVOS (SE ADAPTAN A CUALQUIER PANTALLA Y ZOOM) -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 bg-slate-800 p-3 rounded-xl border border-slate-700">
                             <div class="flex items-center bg-slate-900 rounded-lg px-3 border border-slate-700 focus-within:border-indigo-500 transition-colors">
                                 <i data-lucide="hash" class="w-4 h-4 text-slate-500 mr-2 shrink-0"></i>
-                                <input type="text" v-model="poolFilters.nodeId" placeholder="ID de Nodo..." class="w-full bg-transparent py-2 text-sm outline-none font-bold text-white">
+                                <input type="text" v-model="poolFilters.nodeId" placeholder="ID de Nodo..." class="w-full min-w-0 bg-transparent py-2 text-sm outline-none font-bold text-white">
                             </div>
 
                             <!-- LISTA DESPLEGABLE CON MINI BUSCADOR DE ISPs / ASN -->
-                            <div data-isp-dropdown class="md:col-span-2 relative" title="Busca por empresa, ASN o tipo (Hogar, Fibra, Móvil)">
+                            <div data-isp-dropdown class="sm:col-span-2 lg:col-span-2 relative" title="Busca por empresa, ASN o tipo (Hogar, Fibra, Móvil)">
                                 <div @click="toggleIspDropdown" class="flex items-center justify-between bg-slate-900 rounded-lg px-3 py-2 border border-indigo-700/60 hover:border-indigo-400 transition-colors cursor-pointer select-none">
                                     <div class="flex items-center min-w-0 flex-1">
                                         <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400 mr-2 shrink-0"></i>
@@ -446,7 +494,7 @@
                                             @keydown.enter.prevent="selectFirstMatchingIsp"
                                             @keydown.esc="ispDropdownOpen = false"
                                             placeholder="Buscar empresa o ASN (ej. sky, virgin, 2856)..."
-                                            class="w-full bg-transparent text-xs font-bold text-white placeholder-slate-500 outline-none"
+                                            class="w-full min-w-0 bg-transparent text-xs font-bold text-white placeholder-slate-500 outline-none"
                                         >
                                         <button v-if="ispSearchQuery" @click.stop="ispSearchQuery = ''" class="text-slate-500 hover:text-white text-xs font-black px-1">✕</button>
                                     </div>
@@ -462,11 +510,11 @@
                                                 <span class="font-mono text-[11px] text-indigo-400">{{ top5PoolCount }}</span>
                                             </button>
                                             <button @click="selectIspOption('__FIXED__')" :class="poolFilters.isp === '__FIXED__' ? 'bg-indigo-600/30 text-emerald-200' : 'text-emerald-300 hover:bg-slate-800/80'" class="w-full text-left px-3.5 py-2.5 text-xs font-bold flex items-center justify-between transition-colors">
-                                                <span>🏠 Solo Hogar + Fibra</span>
+                                                <span>Solo Hogar + Fibra</span>
                                                 <span class="font-mono text-[11px] text-emerald-400">{{ fixedPoolCount }}</span>
                                             </button>
                                             <button @click="selectIspOption('__MOBILE__')" :class="poolFilters.isp === '__MOBILE__' ? 'bg-indigo-600/30 text-sky-200' : 'text-sky-300 hover:bg-slate-800/80'" class="w-full text-left px-3.5 py-2.5 text-xs font-bold flex items-center justify-between transition-colors">
-                                                <span>📱 Solo Redes Móviles</span>
+                                                <span>Solo Redes Móviles</span>
                                                 <span class="font-mono text-[11px] text-sky-400">{{ mobilePoolCount }}</span>
                                             </button>
                                         </template>
@@ -498,66 +546,81 @@
 
                             <div class="flex items-center bg-slate-900 rounded-lg px-3 border border-slate-700 focus-within:border-indigo-500 transition-colors">
                                 <i data-lucide="map-pin" class="w-4 h-4 text-slate-500 mr-2 shrink-0"></i>
-                                <input type="text" v-model="poolFilters.city" placeholder="Ciudad..." class="w-full bg-transparent py-2 text-sm outline-none font-bold text-white">
+                                <input type="text" v-model="poolFilters.city" placeholder="Ciudad..." class="w-full min-w-0 bg-transparent py-2 text-sm outline-none font-bold text-white">
                             </div>
                             <div class="flex items-center bg-slate-900 rounded-lg px-3 border border-slate-700 focus-within:border-indigo-500 transition-colors">
                                 <i data-lucide="star" class="w-4 h-4 text-slate-500 mr-2 shrink-0"></i>
-                                <input type="text" inputmode="decimal" v-model="poolFilters.minQuality" placeholder="Min Calidad (ej. 2.5)" class="w-full bg-transparent py-2 text-sm outline-none font-black text-indigo-400">
+                                <input type="text" inputmode="decimal" v-model="poolFilters.minQuality" placeholder="Min Score (ej. 1.5)" class="w-full min-w-0 bg-transparent py-2 text-sm outline-none font-black text-indigo-400">
                             </div>
                             <div class="flex items-center bg-slate-900 rounded-lg px-3 border border-amber-700/50 focus-within:border-amber-500 transition-colors" title="Máximo de cuentas activas permitidas en una misma ciudad">
                                 <i data-lucide="users" class="w-4 h-4 text-amber-500 mr-2 shrink-0"></i>
                                 <span class="text-xs text-slate-400 font-bold whitespace-nowrap">Tope/ciudad:</span>
-                                <input type="number" min="1" v-model.number="maxPorCiudad" class="w-full bg-transparent py-2 pl-2 text-sm outline-none font-black text-amber-400">
+                                <input type="number" min="1" v-model.number="maxPorCiudad" class="w-full min-w-0 bg-transparent py-2 pl-2 text-sm outline-none font-black text-amber-400">
                             </div>
                         </div>
                     </div>
 
-                    <div class="max-h-[68vh] overflow-auto">
-                        <table class="w-full text-left border-collapse">
+                    <div class="w-full overflow-x-auto max-h-[68dvh] overflow-y-auto">
+                        <table class="w-full text-left border-collapse min-w-[740px]">
                             <thead class="sticky top-0 z-10 bg-slate-900 shadow-md border-b border-slate-700">
                                 <tr class="text-slate-400 text-[11px] uppercase tracking-widest">
-                                    <th class="p-5 font-bold text-center w-[25%] cursor-pointer hover:text-indigo-400" @click="togglePoolSort('id')">ID de Nodo <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-5 font-bold text-center w-[40%]">Ciudad / ISP Verificada</th>
-                                    <th class="p-5 font-bold text-center w-[15%] cursor-pointer hover:text-indigo-400" @click="togglePoolSort('q_score')">Score <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-5 font-bold text-center w-[20%]">Acciones rápidas</th>
+                                    <th class="p-4 font-bold text-center cursor-pointer hover:text-indigo-400" @click="togglePoolSort('id')">ID de Nodo <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-4 font-bold text-center">Ciudad / ISP Verificada</th>
+                                    <th class="p-4 font-bold text-center">Estado Script</th>
+                                    <th class="p-4 font-bold text-center cursor-pointer hover:text-indigo-400" @click="togglePoolSort('q_score')">Score <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-4 font-bold text-center">Acciones</th>
                                 </tr>
                             </thead>
                             <tbody class="text-sm divide-y divide-slate-700/50">
                                 <tr v-for="node in filteredPool" :key="node.id" class="hover:bg-slate-700/30 transition-colors">
-                                    <td class="p-4 align-middle text-center"><span class="font-mono font-black text-slate-300 bg-slate-900 border border-slate-600 px-4 py-2 rounded-lg shadow-sm">{{ node.id }}</span></td>
-                                    <td class="p-4 align-middle text-center text-slate-300 font-bold">
+                                    <td class="p-3.5 align-middle text-center whitespace-nowrap">
+                                        <span class="font-mono font-black text-slate-300 bg-slate-900 border border-slate-600 px-3 py-1.5 rounded-lg shadow-sm text-xs">{{ node.id }}</span>
+                                    </td>
+                                    <td class="p-3.5 align-middle text-center text-slate-300 font-bold">
                                         {{ node.city }}
-                                        <span v-if="cuentasEnCiudad(node.city) > 0" :class="cuentasEnCiudad(node.city) >= maxPorCiudad ? 'bg-rose-900/40 text-rose-400 border-rose-700/50' : 'bg-amber-900/30 text-amber-400 border-amber-700/50'" class="ml-2 inline-block px-2 py-0.5 rounded-full text-[10px] font-black border align-middle" :title="'Ya hay ' + cuentasEnCiudad(node.city) + ' cuenta(s) en ' + node.city">
+                                        <span v-if="cuentasEnCiudad(node.city) > 0" :class="cuentasEnCiudad(node.city) >= maxPorCiudad ? 'bg-rose-900/40 text-rose-400 border-rose-700/50' : 'bg-amber-900/30 text-amber-400 border-amber-700/50'" class="ml-1.5 inline-block px-2 py-0.5 rounded-full text-[10px] font-black border align-middle" :title="'Ya hay ' + cuentasEnCiudad(node.city) + ' cuenta(s) en ' + node.city">
                                             {{ cuentasEnCiudad(node.city) }}/{{ maxPorCiudad }}
-                                        </span>
-                                        <span v-if="loggedNodeIdsSet.has(node.id)" class="ml-1.5 inline-block px-2 py-0.5 rounded-full text-[10px] font-black border bg-slate-800 text-slate-400 border-slate-600 align-middle" title="Este nodo ya tiene un registro en Logs">
-                                            En Logs
                                         </span>
                                         <span class="text-[10px] text-slate-500 block uppercase font-black mt-1">
                                             <span :class="node.ispType === 'Móvil' ? 'text-sky-400' : node.ispType === 'Fibra' ? 'text-emerald-400' : 'text-indigo-400'">[{{ node.ispType || 'Hogar' }}]</span>
                                             {{ node.asn_isp }}
                                         </span>
                                     </td>
-                                    <td class="p-4 align-middle text-center"><span class="inline-flex items-center justify-center px-5 py-2 rounded-full text-xs font-black border bg-emerald-900/30 text-emerald-400 border-emerald-700/50">{{ node.q_score }}</span></td>
-                                    <td class="p-4 align-middle text-center">
-                                        <div class="flex items-center justify-center gap-3">
-                                            <button @click="openAccountSelectModal(node.id)" class="w-10 h-10 inline-flex items-center justify-center rounded-xl bg-indigo-600 text-white hover:bg-indigo-500 transition-colors shadow-md shadow-indigo-500/30" title="Asignar a Cuenta">
-                                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>
+                                    <td class="p-3.5 align-middle text-center whitespace-nowrap">
+                                        <span v-if="!loggedNodeIdsSet.has(node.id) && newExtractionIdsSet.has(node.id)" class="inline-block px-2.5 py-1 rounded-full text-[10px] font-black uppercase border bg-cyan-500/20 text-cyan-300 border-cyan-500/60">
+                                            NUEVO
+                                        </span>
+                                        <span v-else-if="!loggedNodeIdsSet.has(node.id)" class="inline-block px-2.5 py-1 rounded-full text-[10px] font-black uppercase border bg-amber-500/15 text-amber-300 border-amber-600/50">
+                                            Sin analizar
+                                        </span>
+                                        <span v-else-if="logsByIdMap[node.id] && logsByIdMap[node.id].ipapi" class="inline-block px-2.5 py-1 rounded-full text-[10px] font-black uppercase border" :class="logsByIdMap[node.id].ipapi.level === 'clean' ? 'bg-emerald-900/50 text-emerald-300 border-emerald-600/70' : (logsByIdMap[node.id].ipapi.level === 'warn' ? 'bg-amber-900/50 text-amber-300 border-amber-600/70' : 'bg-rose-900/50 text-rose-300 border-rose-700/70')" :title="'Analizado: ' + formatLogDate(logsByIdMap[node.id].testedAt)">
+                                            {{ logsByIdMap[node.id].ipapi.label }}
+                                        </span>
+                                        <span v-else class="inline-block px-2.5 py-1 rounded-full text-[10px] font-black uppercase border bg-slate-800 text-slate-400 border-slate-600">
+                                            En Logs
+                                        </span>
+                                    </td>
+                                    <td class="p-3.5 align-middle text-center whitespace-nowrap">
+                                        <span class="inline-flex items-center justify-center px-3.5 py-1.5 rounded-full text-xs font-black border bg-emerald-900/30 text-emerald-400 border-emerald-700/50">{{ node.q_score }}</span>
+                                    </td>
+                                    <td class="p-3.5 align-middle text-center whitespace-nowrap">
+                                        <div class="flex items-center justify-center gap-2">
+                                            <button @click="openAccountSelectModal(node.id)" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-indigo-600 text-white hover:bg-indigo-500 transition-colors shadow-md shadow-indigo-500/30" title="Asignar a Cuenta">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>
                                             </button>
-                                            <button @click="copyToClipboard(node.id, 'Nodo')" class="w-10 h-10 inline-flex items-center justify-center rounded-xl bg-slate-700 text-white hover:bg-slate-600 transition-colors shadow-md" title="Copiar ID">
-                                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                                            <button @click="copyToClipboard(node.id, 'Nodo')" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-700 text-white hover:bg-slate-600 transition-colors shadow-md" title="Copiar ID">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
                                             </button>
-                                            <button @click="sendToSandbox(node.id)" class="w-10 h-10 inline-flex items-center justify-center rounded-xl bg-teal-900/50 border border-teal-600/50 text-teal-300 hover:bg-teal-600 hover:text-white transition-colors shadow-md" title="Enviar a Sandbox">
-                                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/></svg>
-                                            </button>
-                                            <button @click="burnDirectlyFromPool(node.id)" class="w-10 h-10 inline-flex items-center justify-center rounded-xl bg-slate-700 text-rose-400 hover:bg-rose-600 hover:text-white transition-colors shadow-md" title="Enviar a Cuarentena (Papelera)">
-                                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                                            <button @click="burnDirectlyFromPool(node.id)" class="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-slate-700 text-rose-400 hover:bg-rose-600 hover:text-white transition-colors shadow-md" title="Enviar a Cuarentena">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
                                             </button>
                                         </div>
                                     </td>
                                 </tr>
                                 <tr v-if="filteredPool.length === 0">
-                                    <td colspan="4" class="p-16 text-center text-slate-500 font-bold text-lg border-dashed border-2 border-slate-700 m-4 rounded-xl">Pulsa "Extraer en Vivo" o cambia la ISP en la lista desplegable para ver los nodos verificados.</td>
+                                    <td colspan="5" class="p-14 text-center text-slate-500 font-bold text-sm">
+                                        Sin nodos que coincidan con este filtro. Pulsa "Extraer en Vivo" o cambia el filtro de estado / ISP.
+                                    </td>
                                 </tr>
                             </tbody>
                         </table>
@@ -565,82 +628,85 @@
 
                 </div>
 
-                <!-- ==================== VISTA: LOGS DE ANÁLISIS ==================== -->
-                <div v-show="currentTab === 'logs'" class="bg-slate-800 rounded-2xl shadow-xl border border-slate-700 flex flex-col h-full overflow-hidden">
-                    <div class="p-5 md:p-6 border-b border-slate-700 bg-slate-900/50 flex flex-col gap-4">
+                <!-- ==================== VISTA: LOGS ==================== -->
+                <div v-show="currentTab === 'logs'" class="bg-slate-800 rounded-2xl shadow-xl border border-slate-700 flex flex-col overflow-hidden">
+                    <div class="p-4 sm:p-5 border-b border-slate-700 bg-slate-900/50 flex flex-col gap-3.5">
                         <div class="flex flex-wrap justify-between items-center gap-3">
                             <div class="flex flex-wrap items-center gap-2">
-                                <button @click="logApiFilter = 'all'" :class="logApiFilter === 'all' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors">
+                                <button @click="logApiFilter = 'all'" :class="logApiFilter === 'all' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors">
                                     Todos ({{ nodeLogs.length }})
                                 </button>
-                                <button @click="logApiFilter = 'ipapi'" :class="logApiFilter === 'ipapi' ? 'bg-sky-600 text-white border-sky-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors">
-                                    ipapi.is ({{ logCounts.ipapi }})
+                                <button @click="logApiFilter = 'limpia'" :class="logApiFilter === 'limpia' ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-slate-900 text-emerald-300 border-emerald-700/60 hover:bg-slate-800'" class="px-3 py-1.5 rounded-xl text-xs font-black border transition-colors">
+                                    Sin alertas ({{ logCounts.limpia }})
                                 </button>
-                                <button @click="logApiFilter = 'ipqs'" :class="logApiFilter === 'ipqs' ? 'bg-teal-600 text-white border-teal-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors">
-                                    IPQS ({{ logCounts.ipqs }})
+                                <button @click="logApiFilter = 'ipapi'" :class="logApiFilter === 'ipapi' ? 'bg-sky-600 text-white border-sky-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors">
+                                    Solo ipapi.is ({{ logCounts.ipapi }})
                                 </button>
-                                <button @click="logApiFilter = 'ambos'" :class="logApiFilter === 'ambos' ? 'bg-rose-600 text-white border-rose-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors">
-                                    Ambos ({{ logCounts.ambos }})
+                                <button @click="logApiFilter = 'ipqs'" :class="logApiFilter === 'ipqs' ? 'bg-teal-600 text-white border-teal-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors">
+                                    Solo IPQS ({{ logCounts.ipqs }})
                                 </button>
-                                <button @click="logApiFilter = 'limpia'" :class="logApiFilter === 'limpia' ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors">
-                                    Limpios ({{ logCounts.limpia }})
+                                <button @click="logApiFilter = 'ambos'" :class="logApiFilter === 'ambos' ? 'bg-rose-600 text-white border-rose-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors">
+                                    Ambas APIs ({{ logCounts.ambos }})
+                                </button>
+                                <button v-if="logCounts.colision > 0" @click="logApiFilter = 'colision'" :class="logApiFilter === 'colision' ? 'bg-amber-600 text-white border-amber-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors">
+                                    Choque /24 ({{ logCounts.colision }})
                                 </button>
                             </div>
 
                             <div class="flex flex-wrap items-center gap-2">
-                                <button @click="exportLogsExcel" :disabled="nodeLogs.length === 0" :class="nodeLogs.length === 0 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-emerald-600'" class="bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-2">
+                                <button @click="exportLogsExcel" :disabled="nodeLogs.length === 0" :class="nodeLogs.length === 0 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-emerald-600'" class="bg-emerald-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-2">
                                     <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Exportar .xlsx
                                 </button>
-                                <button v-if="nodeLogs.length > 0" @click="clearAllLogs" class="bg-slate-700 hover:bg-rose-600 text-slate-200 hover:text-white px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5">
-                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Vaciar Logs
+                                <button v-if="nodeLogs.length > 0" @click="clearAllLogs" class="bg-slate-700 hover:bg-rose-600 text-slate-200 hover:text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5">
+                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Vaciar
                                 </button>
                             </div>
                         </div>
 
                         <div class="relative w-full md:w-96">
                             <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none"><i data-lucide="search" class="w-4 h-4 text-slate-500"></i></div>
-                            <input type="text" v-model="logSearch" placeholder="Filtrar por nodo, IP, ciudad, ISP, VPN, PROXY..." class="w-full pl-11 pr-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:border-indigo-500 outline-none text-white">
+                            <input type="text" v-model="logSearch" placeholder="Buscar nodo, IP, ciudad, ISP, VPN, PROXY..." class="w-full pl-11 pr-4 py-2 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:border-indigo-500 outline-none text-white">
                         </div>
                     </div>
 
-                    <div class="flex-1 overflow-auto">
-                        <table class="w-full text-left border-collapse table-fixed min-w-[1320px]">
+                    <div class="w-full overflow-x-auto max-h-[70dvh] overflow-y-auto">
+                        <table class="w-full text-left border-collapse min-w-[1120px]">
                             <thead class="sticky top-0 z-10 bg-slate-900 shadow-md border-b border-slate-700">
                                 <tr class="text-slate-400 text-[11px] uppercase tracking-widest">
-                                    <th class="p-4 font-bold w-[9%] text-center">Fecha</th>
-                                    <th class="p-4 font-bold w-[12%] text-center">Nodo ID</th>
-                                    <th class="p-4 font-bold w-[15%] text-center">Ciudad / ISP</th>
-                                    <th class="p-4 font-bold w-[11%] text-center">IP</th>
-                                    <th class="p-4 font-bold w-[14%] text-center">ipapi.is</th>
-                                    <th class="p-4 font-bold w-[13%] text-center">IPQS</th>
-                                    <th class="p-4 font-bold w-[9%] text-center">Detector</th>
-                                    <th class="p-4 font-bold w-[9%] text-center">Nota</th>
-                                    <th class="p-4 font-bold w-[8%] text-center">Acción</th>
+                                    <th class="p-3.5 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap" @click="toggleLogSort('testedAt')">Fecha (VE) <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold text-center whitespace-nowrap">Nodo</th>
+                                    <th class="p-3.5 font-bold text-center">Ubicación / ISP</th>
+                                    <th class="p-3.5 font-bold text-center whitespace-nowrap">IP</th>
+                                    <th class="p-3.5 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap" @click="toggleLogSort('ipapi')">ipapi.is <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap" @click="toggleLogSort('ipqs')">IPQS <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap" @click="toggleLogSort('detector')">Detectado por <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold text-center">Nota</th>
+                                    <th class="p-3.5 font-bold text-center whitespace-nowrap">Acción</th>
                                 </tr>
                             </thead>
                             <tbody class="text-xs divide-y divide-slate-700/50">
-                                <tr v-for="item in filteredLogs" :key="item.id" class="hover:bg-slate-700/25 transition-colors">
-                                    <td class="p-3 align-middle text-center text-slate-400 font-mono text-[11px]">
+                                <tr v-for="item in filteredLogs" :key="item.id" class="hover:bg-slate-700/25 transition-colors" :class="getLogDetectorType(item) === 'limpia' ? 'bg-emerald-950/15' : ''">
+                                    <td class="p-3 align-middle text-center text-slate-300 font-mono text-[11px] whitespace-nowrap" :title="formatVeDateTimeFull(item.testedAt)">
                                         {{ formatLogDate(item.testedAt) }}
                                     </td>
 
-                                    <td class="p-3 align-middle text-center">
+                                    <td class="p-3 align-middle text-center whitespace-nowrap">
                                         <div class="flex items-center justify-center gap-1">
                                             <span class="font-mono font-bold text-indigo-300 text-xs">{{ item.id }}</span>
-                                            <button @click="copyToClipboard(item.id, 'Nodo')" class="w-6 h-6 rounded bg-slate-700 hover:bg-indigo-600 text-slate-300 inline-flex items-center justify-center" title="Copiar Nodo ID">
+                                            <button @click="copyToClipboard(item.id, 'Nodo')" class="w-6 h-6 rounded bg-slate-700 hover:bg-indigo-600 text-slate-300 inline-flex items-center justify-center" title="Copiar Nodo">
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
                                             </button>
                                         </div>
                                     </td>
 
-                                    <td class="p-3 align-middle text-center">
+                                    <td class="p-3 align-middle text-center max-w-[200px]">
                                         <div class="font-bold text-slate-200 truncate" :title="item.city">{{ item.city || '—' }}</div>
                                         <div class="text-[10px] text-slate-400 truncate mt-0.5" :title="(item.detectedIsp || item.asn_isp || '') + (item.county && item.county !== 'Desconocido' ? ' · ' + item.county : '')">
                                             {{ item.detectedIsp && item.detectedIsp !== 'Desconocido' ? item.detectedIsp : (item.asn_isp || '—') }}
                                         </div>
                                     </td>
 
-                                    <td class="p-3 align-middle text-center">
+                                    <td class="p-3 align-middle text-center whitespace-nowrap">
                                         <div v-if="item.ip" class="flex items-center justify-center gap-1">
                                             <span class="font-mono font-bold text-slate-200 text-[11px]">{{ item.ip }}</span>
                                             <button @click="copyToClipboard(item.ip, 'IP')" class="w-6 h-6 rounded bg-slate-700 hover:bg-indigo-600 text-slate-300 inline-flex items-center justify-center" title="Copiar IP">
@@ -648,22 +714,22 @@
                                             </button>
                                         </div>
                                         <span v-else class="text-slate-600">—</span>
-                                        <div v-if="hasSandboxIpCollision(item.ip)" class="mt-1 text-[10px] font-black text-rose-400">Choque /24</div>
+                                        <div v-if="hasIpCollision24(item.ip)" class="mt-1 text-[10px] font-black text-rose-400">Choque /24</div>
                                     </td>
 
-                                    <td class="p-3 align-middle text-center">
+                                    <td class="p-3 align-middle text-center max-w-[190px]">
                                         <template v-if="item.ipapi">
-                                            <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border" :class="item.ipapi.level === 'danger' ? 'bg-rose-900/50 text-rose-300 border-rose-700/60' : (item.ipapi.level === 'warn' ? 'bg-amber-900/50 text-amber-300 border-amber-700/60' : 'bg-emerald-900/50 text-emerald-300 border-emerald-700/60')">
+                                            <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border whitespace-nowrap" :class="item.ipapi.level === 'danger' ? 'bg-rose-900/50 text-rose-300 border-rose-700/60' : (item.ipapi.level === 'warn' ? 'bg-amber-900/50 text-amber-300 border-amber-700/60' : 'bg-emerald-900/50 text-emerald-300 border-emerald-700/60')">
                                                 {{ item.ipapi.label }}
                                             </span>
                                             <div class="text-[10px] text-slate-400 mt-1 truncate" :title="getIpapiDetailText(item.ipapi)">
                                                 {{ getIpapiDetailText(item.ipapi) }}
                                             </div>
                                         </template>
-                                        <span v-else class="text-slate-600">Sin consultar</span>
+                                        <span v-else class="text-slate-600">Sin datos</span>
                                     </td>
 
-                                    <td class="p-3 align-middle text-center">
+                                    <td class="p-3 align-middle text-center whitespace-nowrap">
                                         <template v-if="item.ipqs">
                                             <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border" :class="isIpqsBurned(item.ipqs) ? 'bg-rose-900/50 text-rose-300 border-rose-700/60' : (item.ipqs.score >= 40 ? 'bg-amber-900/50 text-amber-300 border-amber-700/60' : 'bg-emerald-900/50 text-emerald-300 border-emerald-700/60')">
                                                 {{ item.ipqs.score }}/100 · {{ item.ipqs.label }}
@@ -672,31 +738,28 @@
                                                 {{ getIpqsDetailText(item.ipqs) }}
                                             </div>
                                         </template>
-                                        <span v-else class="text-slate-600">Sin consultar</span>
+                                        <span v-else class="text-slate-600">Sin datos</span>
                                     </td>
 
-                                    <td class="p-3 align-middle text-center">
+                                    <td class="p-3 align-middle text-center whitespace-nowrap">
                                         <span class="inline-block px-2.5 py-1 rounded-lg text-[10px] font-black uppercase border" :class="getLogDetectorBadgeClass(item)">
                                             {{ getLogDetectorLabel(item) }}
                                         </span>
                                     </td>
 
-                                    <td class="p-3 align-middle text-center">
+                                    <td class="p-3 align-middle text-center min-w-[110px]">
                                         <input v-model="item.nota" placeholder="Nota..." class="w-full bg-transparent border border-transparent hover:border-slate-700 focus:border-indigo-500 focus:bg-slate-900 rounded-lg px-2 py-1 text-xs text-slate-300 text-center outline-none">
                                     </td>
 
-                                    <td class="p-3 align-middle text-center">
+                                    <td class="p-3 align-middle text-center whitespace-nowrap">
                                         <div class="flex items-center justify-center gap-1.5">
                                             <button @click="openAccountSelectModal(item.id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white transition-colors" title="Asignar a Cuenta (conserva IP y puntajes)">
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>
                                             </button>
-                                            <button @click="reopenLogInSandbox(item.id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-700 hover:bg-teal-600 text-teal-300 hover:text-white transition-colors" title="Reabrir en Sandbox para volver a analizar">
-                                                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/></svg>
-                                            </button>
                                             <button @click="burnFromLogs(item.id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-700 hover:bg-rose-600 text-rose-400 hover:text-white transition-colors" title="Enviar a Cuarentena">
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
                                             </button>
-                                            <button @click="removeLogItem(item.id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-600 text-slate-400 hover:text-white transition-colors" title="Borrar registro de Logs">
+                                            <button @click="removeLogItem(item.id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-600 text-slate-400 hover:text-white transition-colors" title="Eliminar registro">
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
                                             </button>
                                         </div>
@@ -704,7 +767,7 @@
                                 </tr>
                                 <tr v-if="filteredLogs.length === 0">
                                     <td colspan="9" class="p-14 text-center text-slate-500 font-bold text-sm">
-                                        Sin registros en Logs todavía. Prueba un nodo en el Sandbox y pulsa "A Logs".
+                                        Sin registros.
                                     </td>
                                 </tr>
                             </tbody>
@@ -815,8 +878,8 @@
         </transition>
 
         <transition name="fade">
-            <div v-if="showBulkLoadModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-6">
-                <div class="bg-slate-800 rounded-3xl shadow-2xl w-full max-w-3xl overflow-hidden border border-slate-700 p-8">
+            <div v-if="showBulkLoadModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6">
+                <div class="bg-slate-800 rounded-3xl shadow-2xl w-full max-w-3xl max-h-[92dvh] overflow-y-auto border border-slate-700 p-5 sm:p-8">
                     <h3 class="text-2xl font-black text-white mb-2">Motor de Carga Masiva</h3>
                     <p class="text-sm text-slate-400 mb-4 font-bold">Pega tu lista: LON-01 (espacio/tab) fecha (espacio) nodo (espacio) ip.</p>
                     <textarea v-model="bulkLoadText" rows="11" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-5 text-sm font-mono text-indigo-300 outline-none focus:border-indigo-500 shadow-inner resize-none" placeholder="LON-01	26/8/2026	0x844e14dd880e	86.172.94.228"></textarea>
@@ -864,186 +927,15 @@
         </transition>
 
         <transition name="fade">
-            <div v-if="showSandboxModal" class="fixed inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center z-50 p-3 md:p-6">
-                <div class="bg-slate-800 rounded-3xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden border border-teal-600/50">
-                    <!-- HEADER DEL SANDBOX -->
-                    <div class="p-5 md:p-6 border-b border-slate-700 flex flex-wrap justify-between items-center gap-4 bg-slate-900">
-                        <div>
-                            <h3 class="text-lg md:text-xl font-black text-white flex items-center gap-2.5">
-                                <span class="w-8 h-8 rounded-xl bg-teal-600/30 border border-teal-500/50 text-teal-300 inline-flex items-center justify-center">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/></svg>
-                                </span>
-                                Sandbox ({{ verificados.length }})
-                            </h3>
-                            <p class="text-xs text-slate-400 mt-1">
-                                Copia el ID, conéctate al VPN, detecta la IP y guarda el resultado en Logs, Cuenta o Cuarentena.
-                            </p>
-                        </div>
-                        <button @click="showSandboxModal = false" class="w-10 h-10 bg-slate-800 hover:bg-rose-500 hover:text-white text-slate-400 rounded-xl transition-colors flex items-center justify-center shrink-0">
-                            <i data-lucide="x" class="w-5 h-5"></i>
-                        </button>
-                    </div>
-
-                    <!-- BARRA RÁPIDA: AGREGAR NODO MANUAL AL SANDBOX -->
-                    <div class="px-5 py-3.5 bg-slate-900/70 border-b border-slate-700/80 flex flex-wrap items-center justify-between gap-3">
-                        <div class="flex items-center gap-2 flex-1 min-w-[240px]">
-                            <input
-                                type="text"
-                                v-model="sandboxManualNodeId"
-                                @keydown.enter.prevent="addManualNodeToSandbox"
-                                maxlength="14"
-                                placeholder="Pegar Nodo ID manual (ej. 0xb5c4f63e2387)..."
-                                class="flex-1 bg-slate-950 border border-slate-700 focus:border-teal-500 rounded-xl px-3.5 py-2 text-xs font-mono font-bold text-white outline-none"
-                            >
-                            <button @click="addManualNodeToSandbox" class="px-4 py-2 rounded-xl bg-slate-700 hover:bg-teal-600 text-white text-xs font-black transition-colors shrink-0">
-                                + Agregar
-                            </button>
-                        </div>
-                        <div class="flex items-center gap-3 text-[11px] font-mono font-bold text-slate-400">
-                            <span>IPQS hoy: <strong :class="quotaState.used >= IPQS_DAILY_LIMIT ? 'text-rose-400' : 'text-teal-400'">{{ quotaState.used }}/{{ IPQS_DAILY_LIMIT }}</strong></span>
-                            <span class="text-slate-600">|</span>
-                            <span>ipapi.is: <strong :class="ipapiQuotaState.used >= 900 ? 'text-rose-400' : 'text-sky-400'">{{ ipapiQuotaState.used }}/{{ IPAPI_DAILY_LIMIT }}</strong></span>
-                        </div>
-                    </div>
-
-                    <!-- LISTA DE NODOS EN SANDBOX -->
-                    <div class="flex-1 overflow-auto p-4 md:p-6 bg-slate-900/40 space-y-4">
-                        <div v-if="verificados.length === 0" class="py-16 text-center border-2 border-dashed border-slate-700 rounded-2xl px-6">
-                            <p class="text-slate-400 font-bold text-base">Tu Sandbox está vacío.</p>
-                            <p class="text-xs text-slate-500 mt-2">Envía un nodo desde el Radar Mysterium o pega un Nodo ID arriba para analizarlo.</p>
-                        </div>
-
-                        <div
-                            v-for="node in verificados"
-                            :key="node.id"
-                            class="bg-slate-900 rounded-2xl border p-4 md:p-5 shadow-lg transition-all space-y-4"
-                            :class="isSandboxNodeBurned(node) ? 'border-rose-600/70 bg-rose-950/15' : (isSandboxNodeClean(node) ? 'border-emerald-600/70 bg-emerald-950/10' : 'border-slate-700')"
-                        >
-                            <!-- FILA SUPERIOR: NODO + CIUDAD + ISP + ACCIÓN PRINCIPAL -->
-                            <div class="flex flex-wrap items-center justify-between gap-3">
-                                <div class="flex flex-wrap items-center gap-2.5">
-                                    <button @click="copyToClipboard(node.id, 'Nodo')" class="font-mono font-black text-sm text-indigo-300 bg-slate-950 hover:bg-indigo-600 hover:text-white border border-indigo-700/60 px-3.5 py-1.5 rounded-xl transition-colors flex items-center gap-2" title="Clic para copiar Nodo ID y conectarte en Mysterium">
-                                        <span>{{ node.id }}</span>
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-                                    </button>
-
-                                    <span class="text-xs font-bold text-slate-200">{{ node.city || 'Ciudad desconocida' }}</span>
-                                    <span v-if="node.city && cuentasEnCiudad(node.city) > 0" :class="cuentasEnCiudad(node.city) >= maxPorCiudad ? 'bg-rose-900/40 text-rose-300 border-rose-700/60' : 'bg-amber-900/30 text-amber-300 border-amber-700/60'" class="px-2 py-0.5 rounded-full text-[10px] font-black border">
-                                        {{ cuentasEnCiudad(node.city) }}/{{ maxPorCiudad }} en ciudad
-                                    </span>
-                                    <span v-if="node.q_score" class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-900/30 text-emerald-400 border border-emerald-700/50">
-                                        Score {{ node.q_score }}
-                                    </span>
-                                    <span class="text-[11px] font-bold text-slate-500 uppercase">{{ node.asn_isp || '' }}</span>
-                                </div>
-
-                                <button
-                                    @click="runSandboxSmartScan(node)"
-                                    :disabled="sandboxTestingId === node.id"
-                                    :class="sandboxTestingId === node.id ? 'opacity-60 cursor-not-allowed' : 'hover:bg-teal-500'"
-                                    class="px-4 py-2 rounded-xl bg-teal-600 text-white text-xs font-black transition-all shadow-md shadow-teal-600/25 flex items-center gap-2"
-                                    title="Detecta tu IP actual conectada al VPN, revisa choque /24, ISP/Región, ipapi.is y (si sale limpia) IPQS"
-                                >
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                                    {{ sandboxTestingId === node.id ? 'Analizando...' : 'Detectar IP y analizar' }}
-                                </button>
-                            </div>
-
-                            <!-- FILA MEDIA: IP DETECTADA + REGIÓN + ISP + VEREDICTOS IPAPI / IPQS -->
-                            <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center bg-slate-950/70 rounded-xl p-3 border border-slate-800">
-                                <!-- IP -->
-                                <div class="md:col-span-3 flex items-center gap-1.5">
-                                    <input
-                                        v-model="node.ip"
-                                        placeholder="IP sin detectar..."
-                                        class="w-full bg-slate-900 border border-slate-700 focus:border-teal-500 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-white text-center outline-none"
-                                    >
-                                    <button v-if="node.ip" @click="copyToClipboard(node.ip, 'IP')" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-indigo-600 text-slate-300 flex items-center justify-center shrink-0" title="Copiar IP">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-                                    </button>
-                                </div>
-
-                                <!-- REGIÓN / ISP / CHOQUE /24 -->
-                                <div class="md:col-span-4 flex flex-wrap items-center gap-1.5 text-[10px] font-black uppercase">
-                                    <span v-if="hasSandboxIpCollision(node.ip)" class="px-2.5 py-1 rounded-full bg-rose-600/30 text-rose-300 border border-rose-500/60 animate-pulse">
-                                        CHOQUE /24
-                                    </span>
-                                    <span v-if="node.county && node.county !== 'Desconocido'" class="px-2.5 py-1 rounded-full bg-purple-900/50 text-purple-300 border border-purple-700/50 truncate max-w-[150px]" :title="node.county">
-                                        {{ node.county }}
-                                    </span>
-                                    <span v-if="node.detectedIsp && node.detectedIsp !== 'Desconocido'" class="px-2.5 py-1 rounded-full bg-indigo-900/50 text-indigo-300 border border-indigo-700/50 truncate max-w-[140px]" :title="node.detectedIsp">
-                                        {{ node.detectedIsp }}
-                                    </span>
-                                    <span v-if="!node.ip" class="text-slate-600 font-bold normal-case">Conéctate al nodo y pulsa "Detectar IP y Examinar"</span>
-                                </div>
-
-                                <!-- RESULTADOS API (IPAPI.IS + IPQS) -->
-                                <div class="md:col-span-5 flex flex-wrap items-center justify-start md:justify-end gap-2">
-                                    <!-- ipapi.is -->
-                                    <button
-                                        v-if="isValidIpForRisk(node.ip)"
-                                        @click="analyzeSandboxIpapi(node)"
-                                        :disabled="sandboxTestingId === node.id"
-                                        class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider border transition-opacity hover:opacity-85"
-                                        :class="!node.ipapi ? 'bg-sky-900/40 text-sky-300 border-sky-700/60' : (node.ipapi.level === 'danger' ? 'bg-rose-900/60 text-rose-200 border-rose-600' : (node.ipapi.level === 'warn' ? 'bg-amber-900/50 text-amber-200 border-amber-600' : 'bg-emerald-900/50 text-emerald-300 border-emerald-600'))"
-                                        :title="node.ipapi ? ('ipapi.is · Tipo: ' + (node.ipapi.companyType || 'isp') + (node.ipapi.abuserScore ? ' · Abuser: ' + node.ipapi.abuserScore : '') + (node.ipapi.vpnLastSeen ? ' · Vista: ' + node.ipapi.vpnLastSeen : '') + ' · Clic para re-analizar') : 'Consultar en ipapi.is'"
-                                    >
-                                        ipapi: {{ node.ipapi ? node.ipapi.label : 'ANALIZAR' }}
-                                    </button>
-
-                                    <!-- IPQS -->
-                                    <button
-                                        v-if="isValidIpForRisk(node.ip)"
-                                        @click="analyzeSandboxIpqs(node)"
-                                        :disabled="sandboxTestingId === node.id"
-                                        class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider border transition-opacity hover:opacity-85"
-                                        :class="!node.ipqs ? 'bg-teal-900/40 text-teal-300 border-teal-700/60' : (isIpqsBurned(node.ipqs) ? 'bg-rose-900/60 text-rose-200 border-rose-600' : (node.ipqs.score >= 40 ? 'bg-amber-900/50 text-amber-200 border-amber-600' : 'bg-emerald-900/50 text-emerald-300 border-emerald-600'))"
-                                        :title="node.ipqs ? ('IPQS · Abuso: ' + (node.ipqs.recentAbuse ? 'Sí' : 'No') + ' · Bot: ' + (node.ipqs.botStatus ? 'Sí' : 'No') + ' · Clic para re-analizar (1 crédito)') : 'Consultar en IPQualityScore (1 crédito)'"
-                                    >
-                                        IPQS: {{ node.ipqs ? (node.ipqs.score + '/100 · ' + node.ipqs.label) : (node.ipapi && node.ipapi.level === 'danger' ? 'AHORRADO' : 'ANALIZAR') }}
-                                    </button>
-                                </div>
-                            </div>
-
-                            <!-- FILA INFERIOR: NOTA + BOTONES DE DECISIÓN (CUENTA / CUARENTENA / POOL) -->
-                            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-                                <input
-                                    type="text"
-                                    v-model="node.nota"
-                                    placeholder="Nota opcional (ej. rápido, baja latencia)..."
-                                    class="flex-1 min-w-[180px] bg-transparent border border-slate-800 focus:border-slate-600 rounded-lg px-3 py-1.5 text-xs text-slate-300 placeholder-slate-600 outline-none"
-                                >
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <button @click="devolverAlPool(node.id)" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-bold border border-slate-700 transition-colors" title="Devolver al Radar">
-                                        Pool
-                                    </button>
-                                    <button @click="moveSandboxToLogs(node.id)" class="px-4 py-2 rounded-xl bg-slate-700 hover:bg-amber-600 text-amber-200 hover:text-white text-xs font-black border border-amber-600/50 transition-colors" title="Guardar en tabla Logs sin enviar a Cuarentena">
-                                        A Logs
-                                    </button>
-                                    <button @click="burnFromVerified(node.id)" class="px-4 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white text-xs font-black border border-rose-600/50 transition-colors" title="Enviar a Zona Cuarentena">
-                                        Cuarentena
-                                    </button>
-                                    <button @click="openAccountSelectModal(node.id)" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black shadow-md shadow-indigo-500/25 transition-colors" title="Asignar a una cuenta con IP y puntajes">
-                                        A Cuenta
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </transition>
-
-        <transition name="fade">
-            <div v-if="showEncuestasModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-6">
-                <div class="bg-slate-800 rounded-3xl shadow-2xl w-full max-w-xl overflow-hidden border border-amber-700/40">
+            <div v-if="showEncuestasModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6">
+                <div class="bg-slate-800 rounded-3xl shadow-2xl w-full max-w-xl max-h-[92dvh] flex flex-col overflow-hidden border border-amber-700/40">
                     <div class="p-6 border-b border-slate-700 flex justify-between items-center bg-slate-900">
                         <h3 class="text-xl font-black text-white">Control de Encuestas</h3>
                         <button @click="showEncuestasModal = false" class="w-10 h-10 bg-slate-800 hover:bg-rose-500 hover:text-white text-slate-400 rounded-xl transition-colors flex items-center justify-center">
                             <i data-lucide="x" class="w-5 h-5"></i>
                         </button>
                     </div>
-                    <div class="p-6 bg-slate-900/50 flex flex-col gap-5">
+                    <div class="p-5 sm:p-6 bg-slate-900/50 flex flex-col gap-5 overflow-y-auto">
                         <div>
                             <input type="text" v-model="encuestaBusqueda" placeholder="Busca por un pedazo del código (ej. los últimos 3 dígitos)..." class="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-sm text-white font-mono outline-none focus:border-amber-500 transition-colors">
                             <div v-if="encuestaBusqueda" class="mt-2 flex flex-col gap-2">
@@ -1117,7 +1009,8 @@ const STORAGE_KEYS = {
     autoConfig: 'vpn_nexus_auto_cfg',
     ipqsQuota: 'vpn_nexus_ipqs_quota',
     ipapiQuota: 'vpn_nexus_ipapi_quota',
-    logs: 'vpn_nexus_logs'
+    logs: 'vpn_nexus_logs',
+    newNodes: 'vpn_nexus_new_nodes'
 };
 
 // Minutos tras los cuales la etiqueta pasa a ámbar para recordarte refrescar en vivo
@@ -1208,7 +1101,70 @@ const ISP_TOP5 = [
 const isTop5Isp = (isp) => ISP_TOP5.some(rx => rx.test(isp || ''));
 const normalizeNodeId = (id) => (id || '').toString().trim().toLowerCase().substring(0, 14);
 const normalizarCodigo = (c) => (c || '').toString().trim().toUpperCase().replace(/\s+/g, '');
-const getTodayKey = () => new Date().toISOString().slice(0, 10);
+// Horario oficial 100% Venezuela (America/Caracas · UTC-4, sin horario de verano)
+const VE_TIMEZONE = 'America/Caracas';
+const VE_LOCALE = 'es-VE';
+
+const getVeDateParts = (dateInput = new Date()) => {
+    const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: VE_TIMEZONE,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+    }).formatToParts(d);
+    return Object.fromEntries(parts.map(p => [p.type, p.value]));
+};
+
+const getTodayKey = (dateInput = new Date()) => {
+    const p = getVeDateParts(dateInput);
+    return `${p.year}-${p.month}-${p.day}`;
+};
+
+const formatVeTime = (dateInput = new Date(), withSeconds = false) => {
+    const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    return new Intl.DateTimeFormat(VE_LOCALE, {
+        timeZone: VE_TIMEZONE,
+        hour: '2-digit',
+        minute: '2-digit',
+        ...(withSeconds ? { second: '2-digit' } : {}),
+        hour12: true
+    }).format(d);
+};
+
+const formatVeShortDate = (dateInput = new Date()) => {
+    const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    return new Intl.DateTimeFormat(VE_LOCALE, {
+        timeZone: VE_TIMEZONE,
+        day: '2-digit',
+        month: '2-digit'
+    }).format(d);
+};
+
+const formatVeDateTimeFull = (ts) => {
+    if (!ts) return '—';
+    const d = new Date(ts);
+    if (isNaN(d.getTime())) return '—';
+    return new Intl.DateTimeFormat(VE_LOCALE, {
+        timeZone: VE_TIMEZONE,
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true
+    }).format(d) + ' VET';
+};
+
+const formatVeFilenameStamp = (dateInput = new Date()) => {
+    const p = getVeDateParts(dateInput);
+    return `${p.year}-${p.month}-${p.day}_${p.hour}-${p.minute}-VET`;
+};
 
 const safeParseJSON = (key, fallback) => {
     try {
@@ -1277,7 +1233,8 @@ const normalizePoolItem = (n) => {
 createApp({
     setup() {
         const currentTab = ref('dashboard');
-        const isSidebarOpen = ref(window.innerWidth >= 768);
+        const isSidebarOpen = ref(window.innerWidth >= 1024);
+        const liveVeNow = ref(Date.now());
         const syncStatus = ref('');
 
         // Autenticación y sincronización con Cloudflare D1
@@ -1306,6 +1263,8 @@ createApp({
 
         const pool = ref([]);
         const poolFilters = ref({ nodeId: '', isp: '', city: '', minQuality: '' });
+        const poolStatusFilter = ref('all');
+        const newExtractionIds = ref([]);
         const ispDropdownOpen = ref(false);
         const ispSearchQuery = ref('');
         const ispSearchInput = ref(null);
@@ -1322,6 +1281,7 @@ createApp({
         const nodeLogs = ref([]);
         const logApiFilter = ref('all');
         const logSearch = ref('');
+        const logSort = ref({ field: 'testedAt', desc: true });
         const bulkBlacklistText = ref('');
 
         const showBulkLoadModal = ref(false);
@@ -1336,9 +1296,7 @@ createApp({
         const nodosVistosApi = ref([]);
         const showArchivedQuarantine = ref(false);
 
-        const showSandboxModal = ref(false);
-        const sandboxTestingId = ref(null);
-        const sandboxManualNodeId = ref('');
+
 
         const showEncuestasModal = ref(false);
         const encuestasBloqueadas = ref([]);
@@ -1350,6 +1308,7 @@ createApp({
         let nodesAutoTimer = null;
         let ipAutoTimer = null;
         let tickTimer = null;
+        let clockTimer = null;
         let cloudSaveTimer = null;
         let isHydratingCloud = false;
         let pendingCloudBatch = {};
@@ -1429,10 +1388,14 @@ createApp({
 
         const selectTab = (tab) => {
             currentTab.value = tab;
-            if (window.innerWidth < 768) {
+            if (window.innerWidth < 1024) {
                 isSidebarOpen.value = false;
             }
         };
+
+        const liveVeTime = computed(() => formatVeTime(liveVeNow.value, true));
+        const liveVeShortDate = computed(() => formatVeShortDate(liveVeNow.value));
+        const liveVeFullDate = computed(() => formatVeDateTimeFull(liveVeNow.value));
 
         const syncDailyQuotaDate = () => {
             const today = getTodayKey();
@@ -1484,6 +1447,7 @@ createApp({
             const savedQuota = safeParseJSON(STORAGE_KEYS.ipqsQuota, null);
             const savedIpapiQuota = safeParseJSON(STORAGE_KEYS.ipapiQuota, null);
             const savedLogs = safeParseJSON(STORAGE_KEYS.logs, []);
+            const savedNewNodes = safeParseJSON(STORAGE_KEYS.newNodes, []);
 
             accounts.value = Array.isArray(savedAcc) ? savedAcc.map(normalizeAccount) : [];
             blacklist.value = Array.isArray(savedBlk)
@@ -1500,6 +1464,19 @@ createApp({
             nodeLogs.value = Array.isArray(savedLogs)
                 ? savedLogs.map(normalizePoolItem).filter(n => n.id)
                 : [];
+            newExtractionIds.value = Array.isArray(savedNewNodes)
+                ? Array.from(new Set(savedNewNodes.map(normalizeNodeId).filter(Boolean)))
+                : [];
+            // Si quedaron nodos analizados en el viejo Sandbox que no estaban en Logs, se conservan en Logs
+            if (verificados.value.length > 0) {
+                const logIdsNow = new Set(nodeLogs.value.map(l => l.id));
+                verificados.value.forEach(v => {
+                    if (v && v.id && v.ip && !logIdsNow.has(v.id)) {
+                        nodeLogs.value.unshift({ ...v, testedAt: v.testedAt || Date.now() });
+                        logIdsNow.add(v.id);
+                    }
+                });
+            }
             encuestasBloqueadas.value = dedupeEncuestas(savedEncuestas);
             lastFetchInfo.value = savedLastFetch && savedLastFetch.timestamp ? savedLastFetch : null;
             ispAudit.value = savedAudit && Array.isArray(savedAudit.acceptedList) ? savedAudit : null;
@@ -1536,7 +1513,8 @@ createApp({
             },
             [STORAGE_KEYS.ipqsQuota]: quotaState.value,
             [STORAGE_KEYS.ipapiQuota]: ipapiQuotaState.value,
-            [STORAGE_KEYS.logs]: nodeLogs.value
+            [STORAGE_KEYS.logs]: nodeLogs.value,
+            [STORAGE_KEYS.newNodes]: newExtractionIds.value
         });
 
         const uploadFullStateToCloud = async () => {
@@ -1599,6 +1577,19 @@ createApp({
             if (Array.isArray(state[STORAGE_KEYS.logs])) {
                 nodeLogs.value = state[STORAGE_KEYS.logs].map(normalizePoolItem).filter(n => n.id);
                 safeSaveJSON(STORAGE_KEYS.logs, nodeLogs.value);
+            }
+            if (Array.isArray(state[STORAGE_KEYS.newNodes])) {
+                newExtractionIds.value = Array.from(new Set(state[STORAGE_KEYS.newNodes].map(normalizeNodeId).filter(Boolean)));
+                safeSaveJSON(STORAGE_KEYS.newNodes, newExtractionIds.value);
+            }
+            if (verificados.value.length > 0) {
+                const logIdsCloud = new Set(nodeLogs.value.map(l => l.id));
+                verificados.value.forEach(v => {
+                    if (v && v.id && v.ip && !logIdsCloud.has(v.id)) {
+                        nodeLogs.value.unshift({ ...v, testedAt: v.testedAt || Date.now() });
+                        logIdsCloud.add(v.id);
+                    }
+                });
             }
             if (Array.isArray(state[STORAGE_KEYS.encuestas])) {
                 encuestasBloqueadas.value = dedupeEncuestas(state[STORAGE_KEYS.encuestas]);
@@ -1796,6 +1787,7 @@ createApp({
         watch(nodosVistosApi, () => scheduleSave(STORAGE_KEYS.nodosVistosApi, () => nodosVistosApi.value), { deep: true });
         watch(verificados, () => scheduleSave(STORAGE_KEYS.verificados, () => verificados.value), { deep: true });
         watch(nodeLogs, () => scheduleSave(STORAGE_KEYS.logs, () => nodeLogs.value), { deep: true });
+        watch(newExtractionIds, () => scheduleSave(STORAGE_KEYS.newNodes, () => newExtractionIds.value, 100), { deep: true });
         watch(encuestasBloqueadas, () => scheduleSave(STORAGE_KEYS.encuestas, () => encuestasBloqueadas.value), { deep: true });
         watch(lastFetchInfo, () => scheduleSave(STORAGE_KEYS.lastFetch, () => lastFetchInfo.value, 50), { deep: true });
         watch(ispAudit, () => scheduleSave(STORAGE_KEYS.ispAudit, () => ispAudit.value, 50), { deep: true });
@@ -1904,7 +1896,7 @@ createApp({
                             ip: ipClean,
                             score,
                             label,
-                            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                            time: formatVeTime(Date.now(), false)
                         });
                     }
                     showStatus(`🚨 ALERTA: ${acc.name} (${ipClean}) pasó a ${score}/100 · ${label}`, 7000);
@@ -2049,7 +2041,7 @@ createApp({
                             ip: ipClean,
                             score: 'ipapi',
                             label,
-                            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                            time: formatVeTime(Date.now(), false)
                         });
                     }
                     showStatus(`🚨 ALERTA ipapi.is: ${acc.name} (${ipClean}) pasó a ${label}`, 6500);
@@ -2155,11 +2147,12 @@ createApp({
         const lastFetchBadge = computed(() => {
             if (!lastFetchInfo.value || !lastFetchInfo.value.timestamp) return null;
             const mins = Math.max(0, Math.round((nowTick.value - lastFetchInfo.value.timestamp) / 60000));
-            const tiempoTxt = mins < 1 ? 'recién actualizado' : mins < 60 ? `hace ${mins} min` : `hace ${Math.round(mins / 60)} h`;
+            const horaVe = formatVeTime(lastFetchInfo.value.timestamp, false);
+            const tiempoTxt = mins < 1 ? 'ahora' : mins < 60 ? `hace ${mins}m` : `hace ${Math.round(mins / 60)}h`;
             const stale = mins > FRESH_BADGE_MINUTES;
             return {
                 stale,
-                text: `${lastFetchInfo.value.source} · ${tiempoTxt}`
+                text: `${lastFetchInfo.value.source} · ${horaVe} VE (${tiempoTxt})`
             };
         });
 
@@ -2582,23 +2575,36 @@ createApp({
                 excludedList
             };
 
+            const prevPoolIds = new Set(pool.value.map(n => normalizeNodeId(n.id)));
+            const hadPreviousPool = prevPoolIds.size > 0;
+            const loggedIds = new Set(nodeLogs.value.map(l => normalizeNodeId(l.id)));
+
             nodosVistosApi.value = Array.from(vistosSet);
 
             const blockedIds = new Set(blacklist.value.map(normalizeNodeId));
             const usedIds = new Set(accounts.value.map(a => normalizeNodeId(a.nodeId)).filter(Boolean));
-            const verifiedIds = new Set(verificados.value.map(v => normalizeNodeId(v.id)).filter(Boolean));
 
             const rawPool = [];
+            const newlyDetected = [];
             currentPoolMap.forEach(n => {
-                if (!blockedIds.has(n.id) && !usedIds.has(n.id) && !verifiedIds.has(n.id)) {
+                if (!blockedIds.has(n.id) && !usedIds.has(n.id)) {
                     rawPool.push(n);
+                    if (hadPreviousPool && !prevPoolIds.has(n.id) && !loggedIds.has(n.id)) {
+                        newlyDetected.push(n.id);
+                    }
                 }
             });
 
+            if (hadPreviousPool) {
+                newExtractionIds.value = newlyDetected;
+            }
             pool.value = rawPool;
             nowTick.value = Date.now();
+            const unanalyzedCount = rawPool.filter(n => !loggedIds.has(n.id)).length;
             return {
                 cleanCount: rawPool.length,
+                unanalyzedCount,
+                newCount: newlyDetected.length,
                 acceptedIsps: acceptedList.length,
                 excludedIsps: excludedList.length,
                 excludedNodes: excludedNodesTotal
@@ -2630,7 +2636,7 @@ createApp({
 
                 const stats = processNodeData(nodos);
                 lastFetchInfo.value = { source: silent ? 'Auto 10m · RIPE' : 'En Vivo · RIPE Verificado', timestamp: Date.now() };
-                showStatus(`✓ ${stats.cleanCount} nodos limpios (${stats.acceptedIsps} ISPs verificadas · ${stats.excludedIsps} excluidas).`, 4500);
+                showStatus(stats.newCount > 0 ? `+${stats.newCount} nodo(s) nuevo(s) en esta extracción · ${stats.unanalyzedCount} sin analizar en Radar (${formatVeTime(Date.now(), false)} VE).` : `${stats.cleanCount} nodos en Radar · ${stats.unanalyzedCount} sin analizar en Logs.`, 5500);
             } catch (e) {
                 const motivo = e.name === 'AbortError' ? 'Tiempo de espera agotado (15s)' : e.message;
                 console.warn('Error consultando Worker de Cloudflare:', e);
@@ -2677,76 +2683,7 @@ createApp({
             }
         };
 
-        // --- SANDBOX INTELIGENTE (PROBADOR DE NODOS EN MODAL) ---
-        const openSandboxModal = () => {
-            showSandboxModal.value = true;
-            reinitIcons();
-        };
-
-        const sendToSandbox = (nodeId) => {
-            const cleanId = normalizeNodeId(nodeId);
-            if (!cleanId) return;
-            const existing = verificados.value.find(v => v.id === cleanId);
-            if (!existing) {
-                const nodo = pool.value.find(n => n.id === cleanId);
-                if (!nodo) return;
-                verificados.value.unshift({
-                    ...nodo,
-                    ip: '',
-                    county: 'Desconocido',
-                    detectedIsp: 'Desconocido',
-                    ipqs: null,
-                    ipapi: null,
-                    nota: '',
-                    fechaGuardado: new Date().toISOString()
-                });
-                pool.value = pool.value.filter(n => n.id !== cleanId);
-            }
-            copyToClipboard(cleanId, 'Nodo');
-            showSandboxModal.value = true;
-            reinitIcons();
-        };
-
-        const addManualNodeToSandbox = () => {
-            const cleanId = normalizeNodeId(sandboxManualNodeId.value);
-            if (!cleanId || cleanId.length < 6) {
-                alert('Ingresa un Nodo ID válido (ej. 0xb5c4f63e2387).');
-                return;
-            }
-            if (verificados.value.some(v => v.id === cleanId)) {
-                showStatus(`El nodo ${cleanId} ya está en el Sandbox.`);
-                sandboxManualNodeId.value = '';
-                return;
-            }
-            const fromPool = pool.value.find(n => n.id === cleanId);
-            if (fromPool) {
-                sendToSandbox(cleanId);
-            } else {
-                verificados.value.unshift({
-                    id: cleanId,
-                    city: 'Manual',
-                    region: 'england',
-                    asn: '',
-                    isp: 'Manual',
-                    asn_isp: 'Ingreso Manual',
-                    ispType: 'Hogar',
-                    q_score: '',
-                    ip: '',
-                    county: 'Desconocido',
-                    detectedIsp: 'Desconocido',
-                    ipqs: null,
-                    ipapi: null,
-                    nota: '',
-                    fechaGuardado: new Date().toISOString()
-                });
-                copyToClipboard(cleanId, 'Nodo');
-                showStatus(`Nodo ${cleanId} agregado al Sandbox y copiado.`);
-            }
-            sandboxManualNodeId.value = '';
-            reinitIcons();
-        };
-
-        const hasSandboxIpCollision = (ip) => {
+        const hasIpCollision24 = (ip) => {
             const curIp = (ip || '').trim();
             if (!isValidIpForRisk(curIp)) return false;
             const octCur = curIp.split('.');
@@ -2759,192 +2696,6 @@ createApp({
             });
         };
 
-        const isSandboxNodeBurned = (node) => {
-            if (!node) return false;
-            if (hasSandboxIpCollision(node.ip)) return true;
-            if (node.ipapi && node.ipapi.level === 'danger') return true;
-            if (node.ipqs && isIpqsBurned(node.ipqs)) return true;
-            return false;
-        };
-
-        const isSandboxNodeClean = (node) => {
-            if (!node || !isValidIpForRisk(node.ip)) return false;
-            if (isSandboxNodeBurned(node)) return false;
-            return Boolean(node.ipqs && !isIpqsBurned(node.ipqs) && (!node.ipapi || node.ipapi.level !== 'danger'));
-        };
-
-        const analyzeSandboxIpapi = async (node, silent = false) => {
-            if (!node || !isValidIpForRisk(node.ip)) return null;
-            syncDailyQuotaDate();
-            if (ipapiQuotaState.value.used >= IPAPI_DAILY_LIMIT) {
-                if (!silent) alert('⚠️ Alcanzaste el límite diario de 1,000 consultas en ipapi.is.');
-                return null;
-            }
-            const ipClean = node.ip.trim();
-            try {
-                const res = await fetch(`${ALIENS_API_URL}/ip-check?service=ipapi&ip=${encodeURIComponent(ipClean)}`, {
-                    method: 'GET',
-                    headers: { 'x-aliens-pass': authPassword.value }
-                });
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const data = await res.json();
-                if (!data || data.error) throw new Error((data && data.error) || 'Respuesta inválida de ipapi.is');
-                if (typeof data.is_proxy === 'undefined' && typeof data.is_vpn === 'undefined') {
-                    throw new Error('Falta IPAPI_KEY en Secrets de Cloudflare.');
-                }
-
-                incrementIpapiQuota();
-                const isTor = Boolean(data.is_tor);
-                const isVpn = Boolean(data.is_vpn);
-                const isProxy = Boolean(data.is_proxy);
-                const isDatacenter = Boolean(data.is_datacenter);
-                const isAbuser = Boolean(data.is_abuser);
-                const isMobile = Boolean(data.is_mobile);
-                const companyType = (data.company && data.company.type) || (data.asn && data.asn.type) || 'isp';
-                const abuserScore = (data.company && data.company.abuser_score) || (data.asn && data.asn.abuser_score) || '';
-                const vpnService = (data.vpn && data.vpn.service) || '';
-                const vpnLastSeen = (data.vpn && data.vpn.last_seen_str) ? String(data.vpn.last_seen_str).slice(0, 10) : '';
-
-                let label = 'LIMPIA';
-                let level = 'clean';
-                if (isTor) { label = 'TOR'; level = 'danger'; }
-                else if (isVpn) { label = vpnService ? `VPN (${vpnService})` : 'VPN'; level = 'danger'; }
-                else if (isProxy) { label = 'PROXY'; level = 'danger'; }
-                else if (isDatacenter) { label = 'DATACENTER'; level = 'danger'; }
-                else if (isAbuser) { label = 'ABUSER'; level = 'danger'; }
-                else if (/\b(high|very high)\b/i.test(abuserScore)) { label = 'RIESGO ALTO'; level = 'danger'; }
-                else if (/\belevated\b/i.test(abuserScore)) { label = 'ELEVADO'; level = 'warn'; }
-
-                node.ipapi = {
-                    label, level, isTor, isVpn, isProxy, isDatacenter, isAbuser, isMobile,
-                    companyType, abuserScore, vpnService, vpnLastSeen, checkedAt: Date.now()
-                };
-                if (!silent) showStatus(`Sandbox ipapi.is (${node.id}): ${label}`, 3500);
-                return node.ipapi;
-            } catch (err) {
-                if (!silent) alert(`🚫 Error en ipapi.is para ${ipClean}:\n\n${err.message}`);
-                return null;
-            }
-        };
-
-        const analyzeSandboxIpqs = async (node, silent = false) => {
-            if (!node || !isValidIpForRisk(node.ip)) return null;
-            syncDailyQuotaDate();
-            if (quotaState.value.used >= IPQS_DAILY_LIMIT) {
-                if (!silent) alert('⚠️ Alcanzaste el límite diario de 35 consultas en IPQualityScore.');
-                return null;
-            }
-            const ipClean = node.ip.trim();
-            try {
-                const res = await fetch(`${ALIENS_API_URL}/ip-check?service=ipqs&ip=${encodeURIComponent(ipClean)}`, {
-                    method: 'GET',
-                    headers: { 'x-aliens-pass': authPassword.value }
-                });
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const data = await res.json();
-                if (!data || data.success === false) {
-                    throw new Error((data && (data.message || data.error)) || 'Respuesta inválida de IPQS');
-                }
-
-                incrementDailyQuota();
-                const score = Number(data.fraud_score || 0);
-                const isTor = Boolean(data.tor || data.active_tor);
-                const isVpn = Boolean(data.vpn || data.active_vpn);
-                const isProxy = Boolean(data.proxy);
-                const recentAbuse = Boolean(data.recent_abuse);
-                const botStatus = Boolean(data.bot_status);
-
-                let label = 'LIMPIA';
-                if (isTor) label = 'TOR';
-                else if (isVpn) label = 'VPN';
-                else if (isProxy) label = 'PROXY';
-                else if (score >= 75) label = 'RIESGO';
-                else if (score >= 40) label = 'MEDIA';
-
-                node.ipqs = {
-                    score, label, proxy: isProxy, vpn: isVpn, tor: isTor,
-                    recentAbuse, botStatus, checkedAt: Date.now()
-                };
-                if (!silent) showStatus(`Sandbox IPQS (${node.id}): ${score}/100 · ${label}`, 3500);
-                return node.ipqs;
-            } catch (err) {
-                if (!silent) alert(`🚫 Error en IPQS para ${ipClean}:\n\n${err.message}`);
-                return null;
-            }
-        };
-
-        const runSandboxSmartScan = async (node) => {
-            if (!node || sandboxTestingId.value) return;
-            sandboxTestingId.value = node.id;
-            showStatus(`Detectando IP conectada para ${node.id}...`, 0);
-
-            try {
-                const res = await fetch('https://api.ipify.org?format=json', { cache: 'no-store' });
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const data = await res.json();
-                node.ip = data.ip;
-                node.ipqs = null;
-                node.ipapi = null;
-
-                // Enriquecer ISP y Región Local
-                const tempObj = { ip: node.ip, isp: 'Desconocido', county: 'Desconocido' };
-                await fetchSingleISP(tempObj);
-                node.detectedIsp = tempObj.isp;
-                node.county = tempObj.county;
-
-                // 1) Primer filtro gratis masivo: ipapi.is
-                showStatus(`Analizando ${node.ip} en ipapi.is...`, 0);
-                const ipapiRes = await analyzeSandboxIpapi(node, true);
-
-                // Si ipapi.is ya la quemó (ej. VPN Mysterium / PROXY / DATACENTER), ahorramos tu crédito de IPQS
-                if (ipapiRes && ipapiRes.level === 'danger') {
-                    showStatus(`🔥 ${node.id} quemado por ipapi.is (${ipapiRes.label}) — crédito IPQS ahorrado.`, 5000);
-                    return;
-                }
-
-                // 2) Segundo filtro estricto: IPQS (solo si pasó ipapi.is)
-                showStatus(`Pasó ipapi.is ✓ · Analizando ${node.ip} en IPQS...`, 0);
-                const ipqsRes = await analyzeSandboxIpqs(node, true);
-
-                if (hasSandboxIpCollision(node.ip)) {
-                    showStatus(`⚠️ Choque /24 detectado en ${node.ip} con otra cuenta activa.`, 5500);
-                } else if (ipqsRes && isIpqsBurned(ipqsRes)) {
-                    showStatus(`🔥 ${node.id} quemado en IPQS (${ipqsRes.score}/100 · ${ipqsRes.label}).`, 5000);
-                } else if (ipqsRes) {
-                    showStatus(`✅ ${node.id} LIMPIO (${ipqsRes.score}/100) — listo para pasar a una cuenta.`, 5000);
-                } else {
-                    showStatus(`Análisis parcial completado para ${node.id}.`, 4000);
-                }
-            } catch (err) {
-                alert(`🚫 Error detectando IP en el Sandbox:\n\n${err.message}`);
-                showStatus('');
-            } finally {
-                sandboxTestingId.value = null;
-            }
-        };
-
-        const devolverAlPool = (nodeId) => {
-            const nodo = verificados.value.find(n => n.id === nodeId);
-            if (!nodo) return;
-            const { nota, fechaGuardado, ip, county, detectedIsp, ipqs, ipapi, ...nodoLimpio } = nodo;
-            if (nodoLimpio.asn && !pool.value.some(n => n.id === nodoLimpio.id)) {
-                pool.value.unshift(nodoLimpio);
-            }
-            verificados.value = verificados.value.filter(n => n.id !== nodeId);
-            showStatus(`Nodo ${nodeId} devuelto al Pool.`);
-        };
-
-        const burnFromVerified = (nodeId) => {
-            const cleanId = normalizeNodeId(nodeId);
-            if (cleanId) {
-                if (!blacklist.value.includes(cleanId)) {
-                    blacklist.value.unshift(cleanId);
-                }
-                verificados.value = verificados.value.filter(n => n.id !== cleanId);
-                showStatus(`Nodo ${cleanId} enviado a Cuarentena.`);
-            }
-        };
-
         // --- TABLA LOGS POR API ---
         const getLogDetectorType = (item) => {
             if (!item) return 'sin_datos';
@@ -2953,18 +2704,18 @@ createApp({
             if (ipapiBad && ipqsBad) return 'ambos';
             if (ipapiBad) return 'ipapi';
             if (ipqsBad) return 'ipqs';
-            if (hasSandboxIpCollision(item.ip)) return 'colision';
+            if (hasIpCollision24(item.ip)) return 'colision';
             if (item.ipapi || item.ipqs) return 'limpia';
             return 'sin_datos';
         };
 
         const getLogDetectorLabel = (item) => {
             const t = getLogDetectorType(item);
-            if (t === 'ambos') return 'Ambos';
-            if (t === 'ipapi') return 'ipapi.is';
-            if (t === 'ipqs') return 'IPQS';
+            if (t === 'ambos') return 'Ambas APIs';
+            if (t === 'ipapi') return 'Solo ipapi.is';
+            if (t === 'ipqs') return 'Solo IPQS';
             if (t === 'colision') return 'Choque /24';
-            if (t === 'limpia') return 'Limpia';
+            if (t === 'limpia') return 'Sin alertas';
             return 'Pendiente';
         };
 
@@ -3004,40 +2755,17 @@ createApp({
             try {
                 const d = new Date(ts);
                 if (isNaN(d.getTime())) return '—';
-                return d.toLocaleString([], { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+                return new Intl.DateTimeFormat(VE_LOCALE, {
+                    timeZone: VE_TIMEZONE,
+                    day: '2-digit',
+                    month: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: true
+                }).format(d);
             } catch (_) {
                 return '—';
             }
-        };
-
-        const moveSandboxToLogs = (nodeId) => {
-            const cleanId = normalizeNodeId(nodeId);
-            const node = verificados.value.find(n => n.id === cleanId);
-            if (!node) return;
-
-            const logEntry = {
-                ...node,
-                testedAt: Date.now()
-            };
-
-            const existingIdx = nodeLogs.value.findIndex(l => l.id === cleanId);
-            if (existingIdx !== -1) {
-                nodeLogs.value.splice(existingIdx, 1);
-            }
-            nodeLogs.value.unshift(logEntry);
-            verificados.value = verificados.value.filter(n => n.id !== cleanId);
-            showStatus(`Nodo ${cleanId} guardado en Logs (${getLogDetectorLabel(logEntry)}).`, 3500);
-        };
-
-        const reopenLogInSandbox = (nodeId) => {
-            const cleanId = normalizeNodeId(nodeId);
-            const item = nodeLogs.value.find(l => l.id === cleanId);
-            if (!item) return;
-            if (!verificados.value.some(v => v.id === cleanId)) {
-                verificados.value.unshift({ ...item });
-            }
-            showSandboxModal.value = true;
-            reinitIcons();
         };
 
         const burnFromLogs = (nodeId) => {
@@ -3066,17 +2794,35 @@ createApp({
 
         const loggedNodeIdsSet = computed(() => new Set(nodeLogs.value.map(l => normalizeNodeId(l.id))));
 
+        const logsByIdMap = computed(() => {
+            const map = {};
+            nodeLogs.value.forEach(l => {
+                const id = normalizeNodeId(l && l.id);
+                if (id) map[id] = l;
+            });
+            return map;
+        });
+
+        const newExtractionIdsSet = computed(() => new Set(newExtractionIds.value.map(normalizeNodeId)));
+
         const logCounts = computed(() => {
-            const c = { ipapi: 0, ipqs: 0, ambos: 0, limpia: 0 };
+            const c = { ipapi: 0, ipqs: 0, ambos: 0, colision: 0, limpia: 0 };
             nodeLogs.value.forEach(item => {
                 const t = getLogDetectorType(item);
                 if (t === 'ipapi') c.ipapi++;
                 else if (t === 'ipqs') c.ipqs++;
                 else if (t === 'ambos') c.ambos++;
+                else if (t === 'colision') c.colision++;
                 else if (t === 'limpia') c.limpia++;
             });
             return c;
         });
+
+        const toggleLogSort = (field) => {
+            if (logSort.value.field === field) logSort.value.desc = !logSort.value.desc;
+            else { logSort.value.field = field; logSort.value.desc = true; }
+            reinitIcons();
+        };
 
         const filteredLogs = computed(() => {
             let list = nodeLogs.value;
@@ -3101,12 +2847,26 @@ createApp({
                     return haystack.includes(q);
                 });
             }
-            return list;
+            const field = logSort.value.field;
+            const desc = logSort.value.desc;
+            const ipapiRank = (x) => !x ? -1 : x.level === 'danger' ? 3 : x.level === 'warn' ? 2 : 1;
+            const detRank = (it) => {
+                const t = getLogDetectorType(it);
+                return t === 'ambos' ? 5 : t === 'ipqs' ? 4 : t === 'ipapi' ? 3 : t === 'colision' ? 2 : t === 'limpia' ? 1 : 0;
+            };
+            return [...list].sort((a, b) => {
+                let cmp = 0;
+                if (field === 'testedAt') cmp = Number(a.testedAt || 0) - Number(b.testedAt || 0);
+                else if (field === 'ipqs') cmp = (a.ipqs ? Number(a.ipqs.score) : -1) - (b.ipqs ? Number(b.ipqs.score) : -1);
+                else if (field === 'ipapi') cmp = ipapiRank(a.ipapi) - ipapiRank(b.ipapi);
+                else if (field === 'detector') cmp = detRank(a) - detRank(b);
+                return desc ? -cmp : cmp;
+            });
         });
 
         const exportLogsExcel = () => {
             if (nodeLogs.value.length === 0) return;
-            const rows = [['Fecha', 'Nodo ID', 'Ciudad', 'ISP', 'IP', 'ipapi.is', 'Detalle ipapi.is', 'IPQS Score', 'IPQS Etiqueta', 'Detector', 'Nota']];
+            const rows = [['Fecha (VE)', 'Nodo ID', 'Ciudad', 'ISP', 'IP', 'ipapi.is', 'Detalle ipapi.is', 'IPQS Score', 'IPQS Etiqueta', 'Detector', 'Nota']];
             filteredLogs.value.forEach(item => {
                 rows.push([
                     formatLogDate(item.testedAt),
@@ -3173,7 +2933,7 @@ createApp({
             acc.ipapi = (sandboxNode && sandboxNode.ipapi) ? { ...sandboxNode.ipapi } : null;
             showAccountSelectModal.value = false;
             if (sandboxNode) {
-                showStatus(`✅ Nodo + análisis del Sandbox pasados a ${acc.name}`, 4500);
+                showStatus(`Nodo y análisis de Logs asignados a ${acc.name}`, 4500);
             } else {
                 showStatus(`Nodo asignado con éxito a ${acc.name}`);
             }
@@ -3192,14 +2952,12 @@ createApp({
         const baseCleanPool = computed(() => {
             const blockedSet = new Set(blacklist.value.map(normalizeNodeId));
             const usedSet = new Set(accounts.value.map(a => normalizeNodeId(a.nodeId)).filter(Boolean));
-            const verifiedSet = new Set(verificados.value.map(v => normalizeNodeId(v.id)).filter(Boolean));
 
             return pool.value.filter(n => {
                 const id = normalizeNodeId(n.id);
                 return (
                     !blockedSet.has(id) &&
                     !usedSet.has(id) &&
-                    !verifiedSet.has(id) &&
                     (n.region || '').toLowerCase() === 'england' &&
                     Boolean(getVerifiedIspMeta(n.asn || n.asn_isp, n.isp || n.asn_isp))
                 );
@@ -3207,6 +2965,18 @@ createApp({
         });
 
         const totalPoolCount = computed(() => baseCleanPool.value.length);
+
+        const unanalyzedPoolCount = computed(() =>
+            baseCleanPool.value.filter(n => !loggedNodeIdsSet.value.has(n.id)).length
+        );
+
+        const newUnanalyzedCount = computed(() =>
+            baseCleanPool.value.filter(n => !loggedNodeIdsSet.value.has(n.id) && newExtractionIdsSet.value.has(n.id)).length
+        );
+
+        const analyzedInPoolCount = computed(() =>
+            baseCleanPool.value.filter(n => loggedNodeIdsSet.value.has(n.id)).length
+        );
 
         const top5PoolCount = computed(() =>
             baseCleanPool.value.filter(n => isTop5Isp(n.isp || n.asn_isp)).length
@@ -3287,6 +3057,14 @@ createApp({
 
         const filteredPool = computed(() => {
             let result = baseCleanPool.value;
+
+            if (poolStatusFilter.value === 'unanalyzed') {
+                result = result.filter(n => !loggedNodeIdsSet.value.has(n.id));
+            } else if (poolStatusFilter.value === 'new') {
+                result = result.filter(n => !loggedNodeIdsSet.value.has(n.id) && newExtractionIdsSet.value.has(n.id));
+            } else if (poolStatusFilter.value === 'logged') {
+                result = result.filter(n => loggedNodeIdsSet.value.has(n.id));
+            }
 
             if (poolFilters.value.nodeId) {
                 const s = poolFilters.value.nodeId.toLowerCase().trim();
@@ -3473,7 +3251,7 @@ createApp({
         const downloadBackup = () => {
             const backup = {
                 version: 2,
-                fecha: new Date().toISOString(),
+                fecha: formatVeDateTimeFull(Date.now()),
                 accounts: accounts.value,
                 blacklist: blacklist.value,
                 pool: pool.value,
@@ -3488,7 +3266,7 @@ createApp({
             const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
-            const fechaCorta = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+            const fechaCorta = formatVeFilenameStamp();
             a.href = url;
             a.download = `respaldo-aliens-${fechaCorta}.json`;
             document.body.appendChild(a);
@@ -3551,6 +3329,9 @@ createApp({
         };
 
         onMounted(() => {
+            clockTimer = setInterval(() => {
+                liveVeNow.value = Date.now();
+            }, 1000);
             document.addEventListener('visibilitychange', handleVisibilityChange);
             document.addEventListener('click', handleGlobalClick);
             const savedPass = localStorage.getItem(AUTH_STORAGE_KEY);
@@ -3562,6 +3343,7 @@ createApp({
         });
 
         onUnmounted(() => {
+            if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
             document.removeEventListener('visibilitychange', handleVisibilityChange);
             document.removeEventListener('click', handleGlobalClick);
             stopBackgroundTimers();
@@ -3577,8 +3359,8 @@ createApp({
             currentTab, isSidebarOpen, toggleSidebar, selectTab, isAuthenticated, loginPasswordInput, loginError, isLoggingIn, submitLogin, logout, cloudStatus, syncFromCloud, accounts, pool, blacklist, syncStatus, bulkBlacklistText,
             collisionCount, hasCollision, addAccount, removeAccount, deleteAllAccounts, processBulkBlacklist, removeBlacklistNode,
             fetchMysteriumAPI, importPoolJSON, copyToClipboard, burnDirectlyFromPool, burnNodeFromAccount,
-            filteredPool, poolFilters, poolSort, togglePoolSort, lastFetchBadge,
-            totalPoolCount, top5PoolCount, fixedPoolCount, mobilePoolCount, availableIspOptions, ispDropdownOpen, ispSearchQuery, ispSearchInput, filteredIspOptions, selectedIspLabel, toggleIspDropdown, selectIspOption, selectFirstMatchingIsp,
+            liveVeTime, liveVeShortDate, liveVeFullDate, formatVeDateTimeFull, filteredPool, poolFilters, poolStatusFilter, poolSort, togglePoolSort, lastFetchBadge,
+            totalPoolCount, unanalyzedPoolCount, newUnanalyzedCount, analyzedInPoolCount, newExtractionIdsSet, logsByIdMap, top5PoolCount, fixedPoolCount, mobilePoolCount, availableIspOptions, ispDropdownOpen, ispSearchQuery, ispSearchInput, filteredIspOptions, selectedIspLabel, toggleIspDropdown, selectIspOption, selectFirstMatchingIsp,
             ispAudit, showAuditModal, openAuditModal,
             processedAccounts, accountSearch, accountSort, toggleAccountSort,
             analyzingUid, isScanningRisk, isValidIpForRisk, isIpqsBurned, analyzeAccountRisk, analyzeAllPendingRisk,
@@ -3591,7 +3373,7 @@ createApp({
             downloadBackup, restoreBackup, isFetchingPool,
             maxPorCiudad, cityCounts, cuentasEnCiudad,
             blacklistActivos, blacklistArchivados, showArchivedQuarantine, toggleArchivedQuarantine, exportQuarantineExcel,
-            verificados, showSandboxModal, sandboxTestingId, sandboxManualNodeId, openSandboxModal, sendToSandbox, addManualNodeToSandbox, hasSandboxIpCollision, isSandboxNodeBurned, isSandboxNodeClean, analyzeSandboxIpapi, analyzeSandboxIpqs, runSandboxSmartScan, devolverAlPool, burnFromVerified, nodeLogs, logApiFilter, logSearch, loggedNodeIdsSet, logCounts, filteredLogs, getLogDetectorLabel, getLogDetectorBadgeClass, getIpapiDetailText, getIpqsDetailText, formatLogDate, moveSandboxToLogs, reopenLogInSandbox, burnFromLogs, removeLogItem, clearAllLogs, exportLogsExcel,
+            hasIpCollision24, nodeLogs, logApiFilter, logSearch, logSort, toggleLogSort, loggedNodeIdsSet, logCounts, filteredLogs, getLogDetectorType, getLogDetectorLabel, getLogDetectorBadgeClass, getIpapiDetailText, getIpqsDetailText, formatLogDate, burnFromLogs, removeLogItem, clearAllLogs, exportLogsExcel,
             showEncuestasModal, encuestasBloqueadas, encuestaBusqueda, bulkEncuestasText,
             openEncuestasModal, resultadosBusquedaEncuesta, cargarCodigosEncuesta, eliminarCodigoEncuesta, eliminarTodasEncuestas
         };

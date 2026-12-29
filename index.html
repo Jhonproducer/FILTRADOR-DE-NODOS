@@ -82,7 +82,7 @@
                         </svg>
                     </div>
                     <h1 class="text-2xl font-black tracking-widest text-white">ALIENS<span class="text-indigo-500">.sys</span></h1>
-                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-2 font-bold">Protocolo v6.2 · Sandbox + D1</p>
+                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-2 font-bold">Protocolo v6.3 · Logs + D1</p>
                 </div>
 
                 <nav class="flex-1 px-4 py-6 space-y-3">
@@ -94,6 +94,12 @@
                     </button>
                     <button @click="selectTab('pool')" :class="{'bg-indigo-600 text-white shadow-lg': currentTab === 'pool', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'pool'}" class="w-full flex items-center gap-3 px-5 py-4 rounded-xl text-sm font-bold transition-all duration-200">
                         <i data-lucide="radar" class="w-5 h-5"></i> Radar Mysterium
+                    </button>
+                    <button @click="selectTab('logs')" :class="{'bg-indigo-600 text-white shadow-lg': currentTab === 'logs', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'logs'}" class="w-full flex justify-between items-center px-5 py-4 rounded-xl text-sm font-bold transition-all duration-200">
+                        <div class="flex items-center gap-3">
+                            <i data-lucide="file-text" class="w-5 h-5"></i> Logs
+                        </div>
+                        <span v-if="nodeLogs.length" class="bg-slate-700 text-slate-200 text-[10px] font-black px-2 py-0.5 rounded-full">{{ nodeLogs.length }}</span>
                     </button>
                     <button @click="selectTab('blacklist')" :class="{'bg-rose-600 text-white shadow-lg': currentTab === 'blacklist', 'hover:bg-slate-800 hover:text-white text-slate-400': currentTab !== 'blacklist'}" class="w-full flex justify-between items-center px-5 py-4 rounded-xl text-sm font-bold transition-all duration-200">
                         <div class="flex items-center gap-3">
@@ -144,7 +150,7 @@
                         <i data-lucide="menu" class="w-5 h-5"></i>
                     </button>
                     <h2 class="text-base sm:text-xl md:text-2xl font-black text-white tracking-tight uppercase truncate">
-                        {{ currentTab === 'accounts' ? 'Gestor de Cuentas' : currentTab === 'pool' ? 'Radar de Nodos Seguros' : currentTab === 'dashboard' ? 'Control de Equilibrio ISP' : 'Registro de Cuarentena' }}
+                        {{ currentTab === 'accounts' ? 'Gestor de Cuentas' : currentTab === 'pool' ? 'Radar de Nodos' : currentTab === 'logs' ? 'Logs de Análisis' : currentTab === 'dashboard' ? 'Balance de Sistema' : 'Zona Cuarentena' }}
                     </h2>
                 </div>
 
@@ -388,7 +394,7 @@
                                     <input type="file" @change="importPoolJSON" accept=".json" class="hidden">
                                 </label>
 
-                                <button @click="openSandboxModal" class="bg-teal-600 hover:bg-teal-500 text-white px-5 py-3 rounded-xl text-sm font-black transition-all shadow-[0_0_15px_rgba(13,148,136,0.4)] flex items-center gap-2.5" title="Abrir Sandbox Inteligente para probar nodos con ipapi.is + IPQS antes de pasarlos a una cuenta o cuarentena">
+                                <button @click="openSandboxModal" class="bg-teal-600 hover:bg-teal-500 text-white px-5 py-3 rounded-xl text-sm font-black transition-all shadow-[0_0_15px_rgba(13,148,136,0.4)] flex items-center gap-2.5" title="Abrir Sandbox de pruebas">
                                     <i data-lucide="flask-conical" class="w-5 h-5"></i>
                                     <span>Sandbox</span>
                                     <span class="bg-black/30 text-teal-100 text-xs font-mono font-black px-2 py-0.5 rounded-full">{{ verificados.length }}</span>
@@ -524,6 +530,9 @@
                                         <span v-if="cuentasEnCiudad(node.city) > 0" :class="cuentasEnCiudad(node.city) >= maxPorCiudad ? 'bg-rose-900/40 text-rose-400 border-rose-700/50' : 'bg-amber-900/30 text-amber-400 border-amber-700/50'" class="ml-2 inline-block px-2 py-0.5 rounded-full text-[10px] font-black border align-middle" :title="'Ya hay ' + cuentasEnCiudad(node.city) + ' cuenta(s) en ' + node.city">
                                             {{ cuentasEnCiudad(node.city) }}/{{ maxPorCiudad }}
                                         </span>
+                                        <span v-if="loggedNodeIdsSet.has(node.id)" class="ml-1.5 inline-block px-2 py-0.5 rounded-full text-[10px] font-black border bg-slate-800 text-slate-400 border-slate-600 align-middle" title="Este nodo ya tiene un registro en Logs">
+                                            En Logs
+                                        </span>
                                         <span class="text-[10px] text-slate-500 block uppercase font-black mt-1">
                                             <span :class="node.ispType === 'Móvil' ? 'text-sky-400' : node.ispType === 'Fibra' ? 'text-emerald-400' : 'text-indigo-400'">[{{ node.ispType || 'Hogar' }}]</span>
                                             {{ node.asn_isp }}
@@ -538,7 +547,7 @@
                                             <button @click="copyToClipboard(node.id, 'Nodo')" class="w-10 h-10 inline-flex items-center justify-center rounded-xl bg-slate-700 text-white hover:bg-slate-600 transition-colors shadow-md" title="Copiar ID">
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
                                             </button>
-                                            <button @click="sendToSandbox(node.id)" class="w-10 h-10 inline-flex items-center justify-center rounded-xl bg-teal-900/50 border border-teal-600/50 text-teal-300 hover:bg-teal-600 hover:text-white transition-colors shadow-md" title="Probar en Sandbox Inteligente (copia el ID y abre el probador)">
+                                            <button @click="sendToSandbox(node.id)" class="w-10 h-10 inline-flex items-center justify-center rounded-xl bg-teal-900/50 border border-teal-600/50 text-teal-300 hover:bg-teal-600 hover:text-white transition-colors shadow-md" title="Enviar a Sandbox">
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/></svg>
                                             </button>
                                             <button @click="burnDirectlyFromPool(node.id)" class="w-10 h-10 inline-flex items-center justify-center rounded-xl bg-slate-700 text-rose-400 hover:bg-rose-600 hover:text-white transition-colors shadow-md" title="Enviar a Cuarentena (Papelera)">
@@ -554,6 +563,153 @@
                         </table>
                     </div>
 
+                </div>
+
+                <!-- ==================== VISTA: LOGS DE ANÁLISIS ==================== -->
+                <div v-show="currentTab === 'logs'" class="bg-slate-800 rounded-2xl shadow-xl border border-slate-700 flex flex-col h-full overflow-hidden">
+                    <div class="p-5 md:p-6 border-b border-slate-700 bg-slate-900/50 flex flex-col gap-4">
+                        <div class="flex flex-wrap justify-between items-center gap-3">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button @click="logApiFilter = 'all'" :class="logApiFilter === 'all' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors">
+                                    Todos ({{ nodeLogs.length }})
+                                </button>
+                                <button @click="logApiFilter = 'ipapi'" :class="logApiFilter === 'ipapi' ? 'bg-sky-600 text-white border-sky-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors">
+                                    ipapi.is ({{ logCounts.ipapi }})
+                                </button>
+                                <button @click="logApiFilter = 'ipqs'" :class="logApiFilter === 'ipqs' ? 'bg-teal-600 text-white border-teal-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors">
+                                    IPQS ({{ logCounts.ipqs }})
+                                </button>
+                                <button @click="logApiFilter = 'ambos'" :class="logApiFilter === 'ambos' ? 'bg-rose-600 text-white border-rose-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors">
+                                    Ambos ({{ logCounts.ambos }})
+                                </button>
+                                <button @click="logApiFilter = 'limpia'" :class="logApiFilter === 'limpia' ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors">
+                                    Limpios ({{ logCounts.limpia }})
+                                </button>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button @click="exportLogsExcel" :disabled="nodeLogs.length === 0" :class="nodeLogs.length === 0 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-emerald-600'" class="bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-2">
+                                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Exportar .xlsx
+                                </button>
+                                <button v-if="nodeLogs.length > 0" @click="clearAllLogs" class="bg-slate-700 hover:bg-rose-600 text-slate-200 hover:text-white px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5">
+                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Vaciar Logs
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="relative w-full md:w-96">
+                            <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none"><i data-lucide="search" class="w-4 h-4 text-slate-500"></i></div>
+                            <input type="text" v-model="logSearch" placeholder="Filtrar por nodo, IP, ciudad, ISP, VPN, PROXY..." class="w-full pl-11 pr-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:border-indigo-500 outline-none text-white">
+                        </div>
+                    </div>
+
+                    <div class="flex-1 overflow-auto">
+                        <table class="w-full text-left border-collapse table-fixed min-w-[1320px]">
+                            <thead class="sticky top-0 z-10 bg-slate-900 shadow-md border-b border-slate-700">
+                                <tr class="text-slate-400 text-[11px] uppercase tracking-widest">
+                                    <th class="p-4 font-bold w-[9%] text-center">Fecha</th>
+                                    <th class="p-4 font-bold w-[12%] text-center">Nodo ID</th>
+                                    <th class="p-4 font-bold w-[15%] text-center">Ciudad / ISP</th>
+                                    <th class="p-4 font-bold w-[11%] text-center">IP</th>
+                                    <th class="p-4 font-bold w-[14%] text-center">ipapi.is</th>
+                                    <th class="p-4 font-bold w-[13%] text-center">IPQS</th>
+                                    <th class="p-4 font-bold w-[9%] text-center">Detector</th>
+                                    <th class="p-4 font-bold w-[9%] text-center">Nota</th>
+                                    <th class="p-4 font-bold w-[8%] text-center">Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody class="text-xs divide-y divide-slate-700/50">
+                                <tr v-for="item in filteredLogs" :key="item.id" class="hover:bg-slate-700/25 transition-colors">
+                                    <td class="p-3 align-middle text-center text-slate-400 font-mono text-[11px]">
+                                        {{ formatLogDate(item.testedAt) }}
+                                    </td>
+
+                                    <td class="p-3 align-middle text-center">
+                                        <div class="flex items-center justify-center gap-1">
+                                            <span class="font-mono font-bold text-indigo-300 text-xs">{{ item.id }}</span>
+                                            <button @click="copyToClipboard(item.id, 'Nodo')" class="w-6 h-6 rounded bg-slate-700 hover:bg-indigo-600 text-slate-300 inline-flex items-center justify-center" title="Copiar Nodo ID">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                                            </button>
+                                        </div>
+                                    </td>
+
+                                    <td class="p-3 align-middle text-center">
+                                        <div class="font-bold text-slate-200 truncate" :title="item.city">{{ item.city || '—' }}</div>
+                                        <div class="text-[10px] text-slate-400 truncate mt-0.5" :title="(item.detectedIsp || item.asn_isp || '') + (item.county && item.county !== 'Desconocido' ? ' · ' + item.county : '')">
+                                            {{ item.detectedIsp && item.detectedIsp !== 'Desconocido' ? item.detectedIsp : (item.asn_isp || '—') }}
+                                        </div>
+                                    </td>
+
+                                    <td class="p-3 align-middle text-center">
+                                        <div v-if="item.ip" class="flex items-center justify-center gap-1">
+                                            <span class="font-mono font-bold text-slate-200 text-[11px]">{{ item.ip }}</span>
+                                            <button @click="copyToClipboard(item.ip, 'IP')" class="w-6 h-6 rounded bg-slate-700 hover:bg-indigo-600 text-slate-300 inline-flex items-center justify-center" title="Copiar IP">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                                            </button>
+                                        </div>
+                                        <span v-else class="text-slate-600">—</span>
+                                        <div v-if="hasSandboxIpCollision(item.ip)" class="mt-1 text-[10px] font-black text-rose-400">Choque /24</div>
+                                    </td>
+
+                                    <td class="p-3 align-middle text-center">
+                                        <template v-if="item.ipapi">
+                                            <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border" :class="item.ipapi.level === 'danger' ? 'bg-rose-900/50 text-rose-300 border-rose-700/60' : (item.ipapi.level === 'warn' ? 'bg-amber-900/50 text-amber-300 border-amber-700/60' : 'bg-emerald-900/50 text-emerald-300 border-emerald-700/60')">
+                                                {{ item.ipapi.label }}
+                                            </span>
+                                            <div class="text-[10px] text-slate-400 mt-1 truncate" :title="getIpapiDetailText(item.ipapi)">
+                                                {{ getIpapiDetailText(item.ipapi) }}
+                                            </div>
+                                        </template>
+                                        <span v-else class="text-slate-600">Sin consultar</span>
+                                    </td>
+
+                                    <td class="p-3 align-middle text-center">
+                                        <template v-if="item.ipqs">
+                                            <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border" :class="isIpqsBurned(item.ipqs) ? 'bg-rose-900/50 text-rose-300 border-rose-700/60' : (item.ipqs.score >= 40 ? 'bg-amber-900/50 text-amber-300 border-amber-700/60' : 'bg-emerald-900/50 text-emerald-300 border-emerald-700/60')">
+                                                {{ item.ipqs.score }}/100 · {{ item.ipqs.label }}
+                                            </span>
+                                            <div class="text-[10px] text-slate-400 mt-1 truncate">
+                                                {{ getIpqsDetailText(item.ipqs) }}
+                                            </div>
+                                        </template>
+                                        <span v-else class="text-slate-600">Sin consultar</span>
+                                    </td>
+
+                                    <td class="p-3 align-middle text-center">
+                                        <span class="inline-block px-2.5 py-1 rounded-lg text-[10px] font-black uppercase border" :class="getLogDetectorBadgeClass(item)">
+                                            {{ getLogDetectorLabel(item) }}
+                                        </span>
+                                    </td>
+
+                                    <td class="p-3 align-middle text-center">
+                                        <input v-model="item.nota" placeholder="Nota..." class="w-full bg-transparent border border-transparent hover:border-slate-700 focus:border-indigo-500 focus:bg-slate-900 rounded-lg px-2 py-1 text-xs text-slate-300 text-center outline-none">
+                                    </td>
+
+                                    <td class="p-3 align-middle text-center">
+                                        <div class="flex items-center justify-center gap-1.5">
+                                            <button @click="openAccountSelectModal(item.id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white transition-colors" title="Asignar a Cuenta (conserva IP y puntajes)">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>
+                                            </button>
+                                            <button @click="reopenLogInSandbox(item.id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-700 hover:bg-teal-600 text-teal-300 hover:text-white transition-colors" title="Reabrir en Sandbox para volver a analizar">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/></svg>
+                                            </button>
+                                            <button @click="burnFromLogs(item.id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-700 hover:bg-rose-600 text-rose-400 hover:text-white transition-colors" title="Enviar a Cuarentena">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+                                            </button>
+                                            <button @click="removeLogItem(item.id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-600 text-slate-400 hover:text-white transition-colors" title="Borrar registro de Logs">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                                <tr v-if="filteredLogs.length === 0">
+                                    <td colspan="9" class="p-14 text-center text-slate-500 font-bold text-sm">
+                                        Sin registros en Logs todavía. Prueba un nodo en el Sandbox y pulsa "A Logs".
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
 
                 <!-- ==================== VISTA: LISTA NEGRA ==================== -->
@@ -717,10 +873,10 @@
                                 <span class="w-8 h-8 rounded-xl bg-teal-600/30 border border-teal-500/50 text-teal-300 inline-flex items-center justify-center">
                                     <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/></svg>
                                 </span>
-                                Sandbox Inteligente — Probador de Nodos ({{ verificados.length }})
+                                Sandbox ({{ verificados.length }})
                             </h3>
                             <p class="text-xs text-slate-400 mt-1">
-                                1) Copia el Nodo y conéctate al VPN · 2) Pulsa <strong class="text-teal-300">Detectar IP y Examinar</strong> (chequea /24, ipapi.is e IPQS ahorrando créditos) · 3) Quema o Pasa a Cuenta con todo ya cargado.
+                                Copia el ID, conéctate al VPN, detecta la IP y guarda el resultado en Logs, Cuenta o Cuarentena.
                             </p>
                         </div>
                         <button @click="showSandboxModal = false" class="w-10 h-10 bg-slate-800 hover:bg-rose-500 hover:text-white text-slate-400 rounded-xl transition-colors flex items-center justify-center shrink-0">
@@ -754,7 +910,7 @@
                     <div class="flex-1 overflow-auto p-4 md:p-6 bg-slate-900/40 space-y-4">
                         <div v-if="verificados.length === 0" class="py-16 text-center border-2 border-dashed border-slate-700 rounded-2xl px-6">
                             <p class="text-slate-400 font-bold text-base">Tu Sandbox está vacío.</p>
-                            <p class="text-xs text-slate-500 mt-2">Haz clic en el ícono de matraz <strong class="text-teal-400">🧪</strong> en cualquier nodo del Radar Mysterium (o pega un Nodo ID arriba) para probarlo aquí.</p>
+                            <p class="text-xs text-slate-500 mt-2">Envía un nodo desde el Radar Mysterium o pega un Nodo ID arriba para analizarlo.</p>
                         </div>
 
                         <div
@@ -789,7 +945,7 @@
                                     title="Detecta tu IP actual conectada al VPN, revisa choque /24, ISP/Región, ipapi.is y (si sale limpia) IPQS"
                                 >
                                     <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                                    {{ sandboxTestingId === node.id ? 'Examinando...' : 'Detectar IP y Examinar' }}
+                                    {{ sandboxTestingId === node.id ? 'Analizando...' : 'Detectar IP y analizar' }}
                                 </button>
                             </div>
 
@@ -810,7 +966,7 @@
                                 <!-- REGIÓN / ISP / CHOQUE /24 -->
                                 <div class="md:col-span-4 flex flex-wrap items-center gap-1.5 text-[10px] font-black uppercase">
                                     <span v-if="hasSandboxIpCollision(node.ip)" class="px-2.5 py-1 rounded-full bg-rose-600/30 text-rose-300 border border-rose-500/60 animate-pulse">
-                                        ⚠️ CHOQUE /24
+                                        CHOQUE /24
                                     </span>
                                     <span v-if="node.county && node.county !== 'Desconocido'" class="px-2.5 py-1 rounded-full bg-purple-900/50 text-purple-300 border border-purple-700/50 truncate max-w-[150px]" :title="node.county">
                                         {{ node.county }}
@@ -858,14 +1014,17 @@
                                     class="flex-1 min-w-[180px] bg-transparent border border-slate-800 focus:border-slate-600 rounded-lg px-3 py-1.5 text-xs text-slate-300 placeholder-slate-600 outline-none"
                                 >
                                 <div class="flex flex-wrap items-center gap-2">
-                                    <button @click="devolverAlPool(node.id)" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-amber-600 text-slate-300 hover:text-white text-xs font-bold border border-slate-700 transition-colors" title="Devolver al Radar Mysterium">
-                                        ↩ Pool
+                                    <button @click="devolverAlPool(node.id)" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-bold border border-slate-700 transition-colors" title="Devolver al Radar">
+                                        Pool
                                     </button>
-                                    <button @click="burnFromVerified(node.id)" class="px-4 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white text-xs font-black border border-rose-600/50 transition-colors flex items-center gap-1.5" title="Enviar directo a Zona Cuarentena">
-                                        🔥 Quemar a Cuarentena
+                                    <button @click="moveSandboxToLogs(node.id)" class="px-4 py-2 rounded-xl bg-slate-700 hover:bg-amber-600 text-amber-200 hover:text-white text-xs font-black border border-amber-600/50 transition-colors" title="Guardar en tabla Logs sin enviar a Cuarentena">
+                                        A Logs
                                     </button>
-                                    <button @click="openAccountSelectModal(node.id)" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black shadow-md shadow-indigo-500/25 transition-colors flex items-center gap-1.5" title="Asignar este nodo (con su IP y puntajes ya analizados) a una cuenta">
-                                        ✓ Pasar a Cuenta
+                                    <button @click="burnFromVerified(node.id)" class="px-4 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white text-xs font-black border border-rose-600/50 transition-colors" title="Enviar a Zona Cuarentena">
+                                        Cuarentena
+                                    </button>
+                                    <button @click="openAccountSelectModal(node.id)" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black shadow-md shadow-indigo-500/25 transition-colors" title="Asignar a una cuenta con IP y puntajes">
+                                        A Cuenta
                                     </button>
                                 </div>
                             </div>
@@ -957,7 +1116,8 @@ const STORAGE_KEYS = {
     ispAudit: 'vpn_nexus_isp_audit',
     autoConfig: 'vpn_nexus_auto_cfg',
     ipqsQuota: 'vpn_nexus_ipqs_quota',
-    ipapiQuota: 'vpn_nexus_ipapi_quota'
+    ipapiQuota: 'vpn_nexus_ipapi_quota',
+    logs: 'vpn_nexus_logs'
 };
 
 // Minutos tras los cuales la etiqueta pasa a ámbar para recordarte refrescar en vivo
@@ -1159,6 +1319,9 @@ createApp({
 
         const blacklist = ref([]);
         const verificados = ref([]);
+        const nodeLogs = ref([]);
+        const logApiFilter = ref('all');
+        const logSearch = ref('');
         const bulkBlacklistText = ref('');
 
         const showBulkLoadModal = ref(false);
@@ -1320,6 +1483,7 @@ createApp({
             const savedAutoCfg = safeParseJSON(STORAGE_KEYS.autoConfig, null);
             const savedQuota = safeParseJSON(STORAGE_KEYS.ipqsQuota, null);
             const savedIpapiQuota = safeParseJSON(STORAGE_KEYS.ipapiQuota, null);
+            const savedLogs = safeParseJSON(STORAGE_KEYS.logs, []);
 
             accounts.value = Array.isArray(savedAcc) ? savedAcc.map(normalizeAccount) : [];
             blacklist.value = Array.isArray(savedBlk)
@@ -1332,6 +1496,9 @@ createApp({
                 : [];
             verificados.value = Array.isArray(savedVerificados)
                 ? savedVerificados.map(normalizePoolItem).filter(n => n.id)
+                : [];
+            nodeLogs.value = Array.isArray(savedLogs)
+                ? savedLogs.map(normalizePoolItem).filter(n => n.id)
                 : [];
             encuestasBloqueadas.value = dedupeEncuestas(savedEncuestas);
             lastFetchInfo.value = savedLastFetch && savedLastFetch.timestamp ? savedLastFetch : null;
@@ -1368,7 +1535,8 @@ createApp({
                 ip: autoIpEnabled.value
             },
             [STORAGE_KEYS.ipqsQuota]: quotaState.value,
-            [STORAGE_KEYS.ipapiQuota]: ipapiQuotaState.value
+            [STORAGE_KEYS.ipapiQuota]: ipapiQuotaState.value,
+            [STORAGE_KEYS.logs]: nodeLogs.value
         });
 
         const uploadFullStateToCloud = async () => {
@@ -1427,6 +1595,10 @@ createApp({
             if (Array.isArray(state[STORAGE_KEYS.verificados])) {
                 verificados.value = state[STORAGE_KEYS.verificados].map(normalizePoolItem).filter(n => n.id);
                 safeSaveJSON(STORAGE_KEYS.verificados, verificados.value);
+            }
+            if (Array.isArray(state[STORAGE_KEYS.logs])) {
+                nodeLogs.value = state[STORAGE_KEYS.logs].map(normalizePoolItem).filter(n => n.id);
+                safeSaveJSON(STORAGE_KEYS.logs, nodeLogs.value);
             }
             if (Array.isArray(state[STORAGE_KEYS.encuestas])) {
                 encuestasBloqueadas.value = dedupeEncuestas(state[STORAGE_KEYS.encuestas]);
@@ -1623,6 +1795,7 @@ createApp({
         watch(maxPorCiudad, () => scheduleSave(STORAGE_KEYS.maxPorCiudad, () => maxPorCiudad.value));
         watch(nodosVistosApi, () => scheduleSave(STORAGE_KEYS.nodosVistosApi, () => nodosVistosApi.value), { deep: true });
         watch(verificados, () => scheduleSave(STORAGE_KEYS.verificados, () => verificados.value), { deep: true });
+        watch(nodeLogs, () => scheduleSave(STORAGE_KEYS.logs, () => nodeLogs.value), { deep: true });
         watch(encuestasBloqueadas, () => scheduleSave(STORAGE_KEYS.encuestas, () => encuestasBloqueadas.value), { deep: true });
         watch(lastFetchInfo, () => scheduleSave(STORAGE_KEYS.lastFetch, () => lastFetchInfo.value, 50), { deep: true });
         watch(ispAudit, () => scheduleSave(STORAGE_KEYS.ispAudit, () => ispAudit.value, 50), { deep: true });
@@ -2768,14 +2941,202 @@ createApp({
                     blacklist.value.unshift(cleanId);
                 }
                 verificados.value = verificados.value.filter(n => n.id !== cleanId);
-                showStatus(`🔥 Nodo ${cleanId} enviado a Cuarentena.`);
+                showStatus(`Nodo ${cleanId} enviado a Cuarentena.`);
             }
+        };
+
+        // --- TABLA LOGS POR API ---
+        const getLogDetectorType = (item) => {
+            if (!item) return 'sin_datos';
+            const ipapiBad = Boolean(item.ipapi && (item.ipapi.level === 'danger' || item.ipapi.level === 'warn'));
+            const ipqsBad = Boolean(item.ipqs && (isIpqsBurned(item.ipqs) || Number(item.ipqs.score || 0) >= 40));
+            if (ipapiBad && ipqsBad) return 'ambos';
+            if (ipapiBad) return 'ipapi';
+            if (ipqsBad) return 'ipqs';
+            if (hasSandboxIpCollision(item.ip)) return 'colision';
+            if (item.ipapi || item.ipqs) return 'limpia';
+            return 'sin_datos';
+        };
+
+        const getLogDetectorLabel = (item) => {
+            const t = getLogDetectorType(item);
+            if (t === 'ambos') return 'Ambos';
+            if (t === 'ipapi') return 'ipapi.is';
+            if (t === 'ipqs') return 'IPQS';
+            if (t === 'colision') return 'Choque /24';
+            if (t === 'limpia') return 'Limpia';
+            return 'Pendiente';
+        };
+
+        const getLogDetectorBadgeClass = (item) => {
+            const t = getLogDetectorType(item);
+            if (t === 'ambos') return 'bg-rose-900/60 text-rose-200 border-rose-600/70';
+            if (t === 'ipapi') return 'bg-sky-900/50 text-sky-300 border-sky-700/60';
+            if (t === 'ipqs') return 'bg-teal-900/50 text-teal-300 border-teal-700/60';
+            if (t === 'colision') return 'bg-amber-900/50 text-amber-300 border-amber-700/60';
+            if (t === 'limpia') return 'bg-emerald-900/50 text-emerald-300 border-emerald-700/60';
+            return 'bg-slate-800 text-slate-400 border-slate-700';
+        };
+
+        const getIpapiDetailText = (ipapi) => {
+            if (!ipapi) return '';
+            const parts = [];
+            if (ipapi.companyType) parts.push(ipapi.companyType);
+            if (ipapi.abuserScore) parts.push(ipapi.abuserScore);
+            if (ipapi.vpnLastSeen) parts.push(`visto ${ipapi.vpnLastSeen}`);
+            if (ipapi.isMobile) parts.push('móvil');
+            return parts.join(' · ') || '—';
+        };
+
+        const getIpqsDetailText = (ipqs) => {
+            if (!ipqs) return '';
+            const flags = [];
+            if (ipqs.proxy) flags.push('proxy');
+            if (ipqs.vpn) flags.push('vpn');
+            if (ipqs.tor) flags.push('tor');
+            if (ipqs.recentAbuse) flags.push('abuso');
+            if (ipqs.botStatus) flags.push('bot');
+            return flags.length > 0 ? flags.join(' · ') : 'sin alertas';
+        };
+
+        const formatLogDate = (ts) => {
+            if (!ts) return '—';
+            try {
+                const d = new Date(ts);
+                if (isNaN(d.getTime())) return '—';
+                return d.toLocaleString([], { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+            } catch (_) {
+                return '—';
+            }
+        };
+
+        const moveSandboxToLogs = (nodeId) => {
+            const cleanId = normalizeNodeId(nodeId);
+            const node = verificados.value.find(n => n.id === cleanId);
+            if (!node) return;
+
+            const logEntry = {
+                ...node,
+                testedAt: Date.now()
+            };
+
+            const existingIdx = nodeLogs.value.findIndex(l => l.id === cleanId);
+            if (existingIdx !== -1) {
+                nodeLogs.value.splice(existingIdx, 1);
+            }
+            nodeLogs.value.unshift(logEntry);
+            verificados.value = verificados.value.filter(n => n.id !== cleanId);
+            showStatus(`Nodo ${cleanId} guardado en Logs (${getLogDetectorLabel(logEntry)}).`, 3500);
+        };
+
+        const reopenLogInSandbox = (nodeId) => {
+            const cleanId = normalizeNodeId(nodeId);
+            const item = nodeLogs.value.find(l => l.id === cleanId);
+            if (!item) return;
+            if (!verificados.value.some(v => v.id === cleanId)) {
+                verificados.value.unshift({ ...item });
+            }
+            showSandboxModal.value = true;
+            reinitIcons();
+        };
+
+        const burnFromLogs = (nodeId) => {
+            const cleanId = normalizeNodeId(nodeId);
+            if (!cleanId) return;
+            if (!blacklist.value.includes(cleanId)) {
+                blacklist.value.unshift(cleanId);
+            }
+            nodeLogs.value = nodeLogs.value.filter(l => l.id !== cleanId);
+            pool.value = pool.value.filter(n => n.id !== cleanId);
+            verificados.value = verificados.value.filter(v => v.id !== cleanId);
+            showStatus(`Nodo ${cleanId} enviado a Cuarentena.`);
+        };
+
+        const removeLogItem = (nodeId) => {
+            const cleanId = normalizeNodeId(nodeId);
+            nodeLogs.value = nodeLogs.value.filter(l => l.id !== cleanId);
+        };
+
+        const clearAllLogs = () => {
+            if (nodeLogs.value.length === 0) return;
+            if (!confirm(`Esto eliminará los ${nodeLogs.value.length} registros de Logs. ¿Continuar?`)) return;
+            nodeLogs.value = [];
+            showStatus('Logs vaciados.');
+        };
+
+        const loggedNodeIdsSet = computed(() => new Set(nodeLogs.value.map(l => normalizeNodeId(l.id))));
+
+        const logCounts = computed(() => {
+            const c = { ipapi: 0, ipqs: 0, ambos: 0, limpia: 0 };
+            nodeLogs.value.forEach(item => {
+                const t = getLogDetectorType(item);
+                if (t === 'ipapi') c.ipapi++;
+                else if (t === 'ipqs') c.ipqs++;
+                else if (t === 'ambos') c.ambos++;
+                else if (t === 'limpia') c.limpia++;
+            });
+            return c;
+        });
+
+        const filteredLogs = computed(() => {
+            let list = nodeLogs.value;
+            if (logApiFilter.value !== 'all') {
+                list = list.filter(item => getLogDetectorType(item) === logApiFilter.value);
+            }
+            if (logSearch.value.trim()) {
+                const q = normalizeSearchText(logSearch.value);
+                list = list.filter(item => {
+                    const haystack = normalizeSearchText([
+                        item.id,
+                        item.city,
+                        item.ip,
+                        item.detectedIsp,
+                        item.asn_isp,
+                        item.county,
+                        item.nota,
+                        item.ipapi ? `${item.ipapi.label} ${item.ipapi.companyType} ${item.ipapi.abuserScore}` : '',
+                        item.ipqs ? `${item.ipqs.score} ${item.ipqs.label}` : '',
+                        getLogDetectorLabel(item)
+                    ].join(' '));
+                    return haystack.includes(q);
+                });
+            }
+            return list;
+        });
+
+        const exportLogsExcel = () => {
+            if (nodeLogs.value.length === 0) return;
+            const rows = [['Fecha', 'Nodo ID', 'Ciudad', 'ISP', 'IP', 'ipapi.is', 'Detalle ipapi.is', 'IPQS Score', 'IPQS Etiqueta', 'Detector', 'Nota']];
+            filteredLogs.value.forEach(item => {
+                rows.push([
+                    formatLogDate(item.testedAt),
+                    item.id || '',
+                    item.city || '',
+                    (item.detectedIsp && item.detectedIsp !== 'Desconocido') ? item.detectedIsp : (item.asn_isp || ''),
+                    item.ip || '',
+                    item.ipapi ? item.ipapi.label : '',
+                    item.ipapi ? getIpapiDetailText(item.ipapi) : '',
+                    item.ipqs ? item.ipqs.score : '',
+                    item.ipqs ? item.ipqs.label : '',
+                    getLogDetectorLabel(item),
+                    item.nota || ''
+                ]);
+            });
+            const hoja = XLSX.utils.aoa_to_sheet(rows);
+            hoja['!cols'] = [
+                { wch: 15 }, { wch: 16 }, { wch: 18 }, { wch: 24 }, { wch: 16 },
+                { wch: 16 }, { wch: 28 }, { wch: 11 }, { wch: 14 }, { wch: 12 }, { wch: 22 }
+            ];
+            const libro = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(libro, hoja, 'Logs');
+            XLSX.writeFile(libro, `Logs_Nodos_${getTodayKey()}.xlsx`);
+            showStatus('Logs exportados (.xlsx).');
         };
 
         // --- ASIGNACIÓN DE NODO A CUENTA ---
         const openAccountSelectModal = (nodeId) => {
             nodeToAssign.value = normalizeNodeId(nodeId);
-            const nodo = pool.value.find(n => n.id === nodeToAssign.value) || verificados.value.find(n => n.id === nodeToAssign.value);
+            const nodo = pool.value.find(n => n.id === nodeToAssign.value) || verificados.value.find(n => n.id === nodeToAssign.value) || nodeLogs.value.find(n => n.id === nodeToAssign.value);
             nodeToAssignCity.value = nodo ? nodo.city : '';
             showAccountSelectModal.value = true;
             reinitIcons();
@@ -2801,7 +3162,7 @@ createApp({
                 const seguro = confirm(`⚠️ Ya hay ${yaHayEnEsaCiudad} cuenta(s) en "${nodeToAssignCity.value}" (tope: ${maxPorCiudad.value}).\n\nPara mayor seguridad entre cuentas, se recomienda no repetir localización.\n\n¿Asignar de todas formas?`);
                 if (!seguro) return;
             }
-            const sandboxNode = verificados.value.find(n => n.id === nodeToAssign.value);
+            const sandboxNode = verificados.value.find(n => n.id === nodeToAssign.value) || nodeLogs.value.find(n => n.id === nodeToAssign.value);
             acc.nodeId = nodeToAssign.value;
             acc.city = nodeToAssignCity.value;
             acc.ip = (sandboxNode && isValidIpForRisk(sandboxNode.ip)) ? sandboxNode.ip.trim() : '';
@@ -3117,6 +3478,7 @@ createApp({
                 blacklist: blacklist.value,
                 pool: pool.value,
                 verificados: verificados.value,
+                nodeLogs: nodeLogs.value,
                 encuestasBloqueadas: encuestasBloqueadas.value,
                 maxPorCiudad: maxPorCiudad.value,
                 nodosVistosApi: nodosVistosApi.value,
@@ -3154,6 +3516,7 @@ createApp({
                     }
                     if (Array.isArray(data.pool)) pool.value = data.pool.map(normalizePoolItem).filter(n => n.id);
                     if (Array.isArray(data.verificados)) verificados.value = data.verificados.map(normalizePoolItem).filter(n => n.id);
+                    if (Array.isArray(data.nodeLogs)) nodeLogs.value = data.nodeLogs.map(normalizePoolItem).filter(n => n.id);
                     if (Array.isArray(data.encuestasBloqueadas)) encuestasBloqueadas.value = dedupeEncuestas(data.encuestasBloqueadas);
                     if (typeof data.maxPorCiudad === 'number' && data.maxPorCiudad > 0) maxPorCiudad.value = data.maxPorCiudad;
                     if (Array.isArray(data.nodosVistosApi)) {
@@ -3228,7 +3591,7 @@ createApp({
             downloadBackup, restoreBackup, isFetchingPool,
             maxPorCiudad, cityCounts, cuentasEnCiudad,
             blacklistActivos, blacklistArchivados, showArchivedQuarantine, toggleArchivedQuarantine, exportQuarantineExcel,
-            verificados, showSandboxModal, sandboxTestingId, sandboxManualNodeId, openSandboxModal, sendToSandbox, addManualNodeToSandbox, hasSandboxIpCollision, isSandboxNodeBurned, isSandboxNodeClean, analyzeSandboxIpapi, analyzeSandboxIpqs, runSandboxSmartScan, devolverAlPool, burnFromVerified,
+            verificados, showSandboxModal, sandboxTestingId, sandboxManualNodeId, openSandboxModal, sendToSandbox, addManualNodeToSandbox, hasSandboxIpCollision, isSandboxNodeBurned, isSandboxNodeClean, analyzeSandboxIpapi, analyzeSandboxIpqs, runSandboxSmartScan, devolverAlPool, burnFromVerified, nodeLogs, logApiFilter, logSearch, loggedNodeIdsSet, logCounts, filteredLogs, getLogDetectorLabel, getLogDetectorBadgeClass, getIpapiDetailText, getIpqsDetailText, formatLogDate, moveSandboxToLogs, reopenLogInSandbox, burnFromLogs, removeLogItem, clearAllLogs, exportLogsExcel,
             showEncuestasModal, encuestasBloqueadas, encuestaBusqueda, bulkEncuestasText,
             openEncuestasModal, resultadosBusquedaEncuesta, cargarCodigosEncuesta, eliminarCodigoEncuesta, eliminarTodasEncuestas
         };

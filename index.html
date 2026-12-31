@@ -83,7 +83,7 @@
                         </svg>
                     </div>
                     <h1 class="text-xl font-black tracking-widest text-white">ALIENS<span class="text-indigo-500">.sys</span></h1>
-                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-1.5 font-bold">v8.1 · ipapi.is · VET</p>
+                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-1.5 font-bold">v8.2 · ipapi.is · VET</p>
                 </div>
 
                 <nav class="flex-1 px-3 py-4 space-y-2">
@@ -613,13 +613,81 @@
                             </div>
                         </div>
 
-                        <div class="flex flex-wrap items-center justify-between gap-3">
-                            <div class="relative w-full md:w-96">
-                                <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none"><i data-lucide="search" class="w-4 h-4 text-slate-500"></i></div>
-                                <input type="text" v-model="logSearch" placeholder="Buscar nodo, IP, ciudad, ISP, Vodafone, Sky..." class="w-full pl-11 pr-4 py-2 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:border-indigo-500 outline-none text-white">
+                        <div class="flex flex-wrap items-center justify-between gap-2.5">
+                            <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5 flex-1 min-w-[260px] max-w-3xl">
+                                <!-- SELECTOR COMPACTO DE ISP -->
+                                <div class="relative w-full sm:w-56 shrink-0">
+                                    <select v-model="logIspFilter" class="w-full appearance-none bg-slate-900 border border-slate-700 hover:border-indigo-500/70 focus:border-indigo-500 rounded-xl pl-3.5 pr-8 py-2 text-xs sm:text-sm font-bold text-white outline-none transition-colors cursor-pointer truncate" title="Filtrar Logs por operadora (ISP)">
+                                        <option value="">Todas las ISPs ({{ logBaseCategoryList.length }})</option>
+                                        <option value="__TOP5__">★ Top 5 Hogar ({{ logTop5Count }})</option>
+                                        <option v-for="opt in logIspOptions" :key="opt.value" :value="opt.value">{{ opt.label }} ({{ opt.count }})</option>
+                                    </select>
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400"><path d="m6 9 6 6 6-6"/></svg>
+                                </div>
+
+                                <!-- BUSCADOR INTELIGENTE TODO-EN-UNO CON TRUCOS -->
+                                <div data-log-help class="relative flex-1 min-w-[220px]">
+                                    <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none"><i data-lucide="search" class="w-4 h-4 text-slate-500"></i></div>
+                                    <input
+                                        type="text"
+                                        v-model="logSearch"
+                                        @keydown.esc="showLogSearchHelp = false"
+                                        placeholder="Todo en uno: ej. -london q>=2.5 a=0  (pulsa ? para trucos)"
+                                        class="w-full pl-10 pr-16 py-2 bg-slate-900 border border-slate-700 focus:border-indigo-500 rounded-xl text-xs sm:text-sm outline-none text-white placeholder-slate-500"
+                                    >
+                                    <div class="absolute inset-y-0 right-1.5 flex items-center gap-1">
+                                        <button v-if="logSearch" @click="logSearch = ''" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-400 hover:text-white text-[11px] font-black flex items-center justify-center transition-colors" title="Limpiar búsqueda">✕</button>
+                                        <button @click.stop="showLogSearchHelp = !showLogSearchHelp" :class="showLogSearchHelp ? 'bg-indigo-600 text-white border-indigo-400' : 'bg-slate-800 text-slate-400 hover:text-white border-slate-700'" class="w-6 h-6 rounded-lg border text-[11px] font-black flex items-center justify-center transition-colors" title="Ver trucos de búsqueda">?</button>
+                                    </div>
+
+                                    <!-- MINI GUÍA DE TRUCOS (SOLO SE ABRE AL PULSAR ?) -->
+                                    <div v-if="showLogSearchHelp" class="absolute left-0 right-0 sm:right-auto sm:w-[440px] mt-2 bg-slate-950 border border-indigo-500/60 rounded-2xl shadow-2xl p-3.5 z-40 text-[11px] space-y-2.5">
+                                        <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                                            <span class="font-black text-indigo-300 uppercase tracking-wider">Trucos del buscador (combínalos con espacios)</span>
+                                            <button @click="showLogSearchHelp = false" class="text-slate-500 hover:text-white font-black px-1">✕</button>
+                                        </div>
+                                        <div class="grid grid-cols-1 gap-1.5 text-slate-300">
+                                            <div class="flex items-center justify-between gap-2">
+                                                <span><strong class="text-white font-mono">-palabra</strong> · Excluir (ej. quitar ciudad o choque)</span>
+                                                <button @click="appendLogSearchToken('-london')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-indigo-600 text-indigo-300 hover:text-white font-mono text-[10px] shrink-0">-london</button>
+                                            </div>
+                                            <div class="flex items-center justify-between gap-2">
+                                                <span><strong class="text-white font-mono">a|b</strong> · Una ciudad u otra (OR)</span>
+                                                <button @click="appendLogSearchToken('london|manchester')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-indigo-600 text-indigo-300 hover:text-white font-mono text-[10px] shrink-0">london|manchester</button>
+                                            </div>
+                                            <div class="flex items-center justify-between gap-2">
+                                                <span><strong class="text-white font-mono">q&gt;=2.5</strong> · Score Mysterium mínimo</span>
+                                                <button @click="appendLogSearchToken('q>=2.5')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-indigo-600 text-emerald-300 hover:text-white font-mono text-[10px] shrink-0">q&gt;=2.5</button>
+                                            </div>
+                                            <div class="flex items-center justify-between gap-2">
+                                                <span><strong class="text-white font-mono">a=0</strong> o <strong class="text-white font-mono">a&lt;=0.0001</strong> · Abuso máximo</span>
+                                                <button @click="appendLogSearchToken('a<=0.0001')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-indigo-600 text-emerald-300 hover:text-white font-mono text-[10px] shrink-0">a&lt;=0.0001</button>
+                                            </div>
+                                            <div class="flex items-center justify-between gap-2">
+                                                <span><strong class="text-white font-mono">v&lt;=12-23</strong> o <strong class="text-white font-mono">v:12-22</strong> · Fecha visto</span>
+                                                <button @click="appendLogSearchToken('v<=12-23')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-indigo-600 text-sky-300 hover:text-white font-mono text-[10px] shrink-0">v&lt;=12-23</button>
+                                            </div>
+                                            <div class="flex items-center justify-between gap-2">
+                                                <span><strong class="text-white font-mono">c:</strong> ciudad · <strong class="text-white font-mono">ip:</strong> prefijo · <strong class="text-white font-mono">t:isp</strong> tipo</span>
+                                                <button @click="appendLogSearchToken('-choque')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-indigo-600 text-amber-300 hover:text-white font-mono text-[10px] shrink-0">-choque</button>
+                                            </div>
+                                        </div>
+                                        <p class="text-[10px] text-slate-500 pt-1 border-t border-slate-800">Ejemplo completo: <span class="font-mono text-slate-300">-london q&gt;=2.5 a=0</span></p>
+                                    </div>
+                                </div>
+
+                                <button v-if="logIspFilter || logSearch" @click="resetLogFilters" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-rose-600/80 text-slate-300 hover:text-white border border-slate-700 text-xs font-bold transition-colors shrink-0" title="Quitar filtro de ISP y búsqueda">
+                                    Limpiar
+                                </button>
                             </div>
-                            <div class="text-[11px] text-slate-400 font-bold">
-                                Orden: <span class="text-emerald-400">{{ logSort.field === 'best' ? (logApiFilter === 'rescatable' ? 'Visto más viejo → menor abuso → mayor Q' : 'Mejores residenciales primero (menor abuso + mayor Q)') : logSort.field === 'q_score' ? 'Score Mysterium (Q)' : logSort.field === 'abuser' ? 'Abuso ipapi.is' : logSort.field === 'testedAt' ? 'Fecha (VE)' : logSort.field }}</span>
+
+                            <div class="flex items-center gap-3 text-[11px] text-slate-400 font-bold">
+                                <span v-if="logIspFilter || logSearch" class="px-2.5 py-1 rounded-lg bg-indigo-950/80 text-indigo-300 border border-indigo-700/60 font-mono">
+                                    {{ filteredLogs.length }} resultado(s)
+                                </span>
+                                <span>
+                                    Orden: <span class="text-emerald-400">{{ logSort.field === 'best' ? (logApiFilter === 'rescatable' ? 'Visto más viejo → menor abuso → mayor Q' : 'Mejores residenciales primero (menor abuso + mayor Q)') : logSort.field === 'q_score' ? 'Score Mysterium (Q)' : logSort.field === 'abuser' ? 'Abuso ipapi.is' : logSort.field === 'testedAt' ? 'Fecha (VE)' : logSort.field }}</span>
+                                </span>
                             </div>
                         </div>
                     </div>
@@ -1224,7 +1292,9 @@ createApp({
         const verificados = ref([]);
         const nodeLogs = ref([]);
         const logApiFilter = ref('limpia_isp');
+        const logIspFilter = ref('');
         const logSearch = ref('');
+        const showLogSearchHelp = ref(false);
         const logSort = ref({ field: 'best', desc: false });
         const bulkBlacklistText = ref('');
 
@@ -2504,13 +2574,160 @@ createApp({
             reinitIcons();
         };
 
+        const getLogIspLabel = (item) => {
+            if (!item) return 'Desconocida';
+            if (item.detectedIsp && item.detectedIsp !== 'Desconocido') return String(item.detectedIsp).trim();
+            if (item.isp && item.isp !== 'Desconocido') return String(item.isp).trim();
+            if (item.asn_isp) return String(item.asn_isp).replace(/^\d+\s*/, '').trim() || 'Desconocida';
+            return 'Desconocida';
+        };
+
+        const logBaseCategoryList = computed(() => {
+            if (logApiFilter.value === 'all') return nodeLogs.value;
+            return nodeLogs.value.filter(item => getLogCategory(item) === logApiFilter.value);
+        });
+
+        const logTop5Count = computed(() =>
+            logBaseCategoryList.value.filter(item => isTop5Isp(`${getLogIspLabel(item)} ${item.asn_isp || ''}`)).length
+        );
+
+        const logIspOptions = computed(() => {
+            const map = new Map();
+            logBaseCategoryList.value.forEach(item => {
+                const label = getLogIspLabel(item);
+                const key = label.toLowerCase();
+                if (!map.has(key)) map.set(key, { value: key, label, count: 0 });
+                map.get(key).count += 1;
+            });
+            const sel = (logIspFilter.value || '').trim().toLowerCase();
+            if (sel && sel !== '__top5__' && !map.has(sel)) {
+                map.set(sel, { value: sel, label: logIspFilter.value, count: 0 });
+            }
+            return Array.from(map.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+        });
+
+        const appendLogSearchToken = (token) => {
+            const cur = (logSearch.value || '').trim();
+            const parts = cur ? cur.split(/\s+/) : [];
+            if (!parts.includes(token)) {
+                parts.push(token);
+                logSearch.value = parts.join(' ');
+            }
+        };
+
+        const resetLogFilters = () => {
+            logIspFilter.value = '';
+            logSearch.value = '';
+            showLogSearchHelp.value = false;
+        };
+
+        const compareNumericOp = (actual, op, target) => {
+            if (isNaN(actual) || isNaN(target)) return false;
+            if (op === '>=') return actual >= target;
+            if (op === '<=') return actual <= target;
+            if (op === '>') return actual > target;
+            if (op === '<') return actual < target;
+            return Math.abs(actual - target) < 1e-9;
+        };
+
+        const normalizeShortSeenDate = (rawVal, refSeen) => {
+            const clean = String(rawVal || '').trim().replace(/\//g, '-');
+            if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) return clean;
+            const mMd = clean.match(/^(\d{1,2})-(\d{1,2})$/);
+            if (mMd) {
+                const yr = (refSeen && /^\d{4}-/.test(refSeen)) ? refSeen.slice(0, 4) : getTodayKey().slice(0, 4);
+                return `${yr}-${mMd[1].padStart(2, '0')}-${mMd[2].padStart(2, '0')}`;
+            }
+            return clean;
+        };
+
+        const matchesLogToken = (item, haystack, rawToken) => {
+            let neg = false;
+            let tok = rawToken.trim();
+            if (!tok) return true;
+            if (tok.startsWith('-') && tok.length > 1) {
+                neg = true;
+                tok = tok.slice(1);
+            }
+
+            const evalSingle = (part) => {
+                const t = part.trim();
+                if (!t) return true;
+
+                // Score Mysterium: q>=2.5, q>2, q<=2.8, q=2.9, q:2.5
+                const mQ = t.match(/^q(>=|<=|>|<|=|:)([0-9]+(?:[.,][0-9]+)?)$/i);
+                if (mQ) {
+                    const op = mQ[1] === ':' ? '>=' : mQ[1];
+                    const target = parseFloat(mQ[2].replace(',', '.'));
+                    const actual = parseFloat(item.q_score);
+                    return compareNumericOp(actual, op, target);
+                }
+
+                // Abuso ipapi.is: a=0, a<=0.0001, a<0.001, a:0
+                const mA = t.match(/^(?:a|abuso)(>=|<=|>|<|=|:)([0-9]+(?:[.,][0-9]+)?)$/i);
+                if (mA) {
+                    const op = mA[1] === ':' ? '<=' : mA[1];
+                    const target = parseFloat(mA[2].replace(',', '.'));
+                    const actual = parseAbuserNum(item.ipapi);
+                    if (actual >= 999) return false;
+                    return compareNumericOp(actual, op, target);
+                }
+
+                // Fecha visto VPN: v<=12-23, v>=2026-12-24, v:12-22, visto:2026-12-22
+                const mV = t.match(/^(?:v|visto)(>=|<=|>|<|=|:)([0-9/-]+)$/i);
+                if (mV) {
+                    const seen = (item.ipapi && item.ipapi.vpnLastSeen) ? String(item.ipapi.vpnLastSeen).trim() : '';
+                    if (!seen) return false;
+                    const op = mV[1];
+                    const target = normalizeShortSeenDate(mV[2], seen);
+                    if (op === ':' || op === '=') return seen.includes(target);
+                    if (op === '<=') return seen <= target;
+                    if (op === '>=') return seen >= target;
+                    if (op === '<') return seen < target;
+                    if (op === '>') return seen > target;
+                }
+
+                // Prefijos de campo: c:ciudad, ip:82.2, t:isp, isp:vodafone, n:nota
+                const mField = t.match(/^(c|ciudad|ip|t|tipo|isp|n|nota):(.+)$/i);
+                if (mField) {
+                    const f = mField[1].toLowerCase();
+                    const val = normalizeSearchText(mField[2]);
+                    if (f === 'c' || f === 'ciudad') {
+                        return normalizeSearchText(`${item.city || ''} ${item.county || ''}`).includes(val);
+                    }
+                    if (f === 'ip') {
+                        return String(item.ip || '').toLowerCase().includes(val);
+                    }
+                    if (f === 't' || f === 'tipo') {
+                        return normalizeSearchText((item.ipapi && item.ipapi.companyType) || '').includes(val);
+                    }
+                    if (f === 'isp') {
+                        return normalizeSearchText(`${getLogIspLabel(item)} ${item.asn_isp || ''}`).includes(val);
+                    }
+                    if (f === 'n' || f === 'nota') {
+                        return normalizeSearchText(item.nota || '').includes(val);
+                    }
+                }
+
+                // Búsqueda libre en todo el registro
+                return haystack.includes(normalizeSearchText(t));
+            };
+
+            const orParts = tok.split('|').filter(Boolean);
+            const matched = orParts.some(evalSingle);
+            return neg ? !matched : matched;
+        };
+
         const filteredLogs = computed(() => {
-            let list = nodeLogs.value;
-            if (logApiFilter.value !== 'all') {
-                list = list.filter(item => getLogCategory(item) === logApiFilter.value);
+            let list = logBaseCategoryList.value;
+            if (logIspFilter.value === '__TOP5__') {
+                list = list.filter(item => isTop5Isp(`${getLogIspLabel(item)} ${item.asn_isp || ''}`));
+            } else if (logIspFilter.value) {
+                const targetIsp = logIspFilter.value.toLowerCase().trim();
+                list = list.filter(item => getLogIspLabel(item).toLowerCase() === targetIsp);
             }
             if (logSearch.value.trim()) {
-                const q = normalizeSearchText(logSearch.value);
+                const tokens = logSearch.value.trim().split(/\s+/).filter(Boolean);
                 list = list.filter(item => {
                     const haystack = normalizeSearchText([
                         item.id,
@@ -2518,12 +2735,14 @@ createApp({
                         item.ip,
                         item.q_score,
                         item.detectedIsp,
+                        item.isp,
                         item.asn_isp,
                         item.county,
                         item.nota,
-                        item.ipapi ? `${item.ipapi.label} ${item.ipapi.companyType} ${item.ipapi.abuserScore}` : ''
+                        hasIpCollision24(item.ip) ? 'choque /24 colision' : 'sinchoque libre',
+                        item.ipapi ? `${item.ipapi.label} ${item.ipapi.companyType} ${item.ipapi.abuserScore} ${item.ipapi.vpnLastSeen || ''}` : ''
                     ].join(' '));
-                    return haystack.includes(q);
+                    return tokens.every(tok => matchesLogToken(item, haystack, tok));
                 });
             }
             const field = logSort.value.field;
@@ -3015,6 +3234,9 @@ createApp({
             if (ispDropdownOpen.value && e.target && !e.target.closest('[data-isp-dropdown]')) {
                 ispDropdownOpen.value = false;
             }
+            if (showLogSearchHelp.value && e.target && !e.target.closest('[data-log-help]')) {
+                showLogSearchHelp.value = false;
+            }
         };
 
         onMounted(() => {
@@ -3060,7 +3282,7 @@ createApp({
             downloadBackup, restoreBackup, isFetchingPool,
             maxPorCiudad, cityCounts, cuentasEnCiudad,
             blacklistActivos, blacklistArchivados, showArchivedQuarantine, toggleArchivedQuarantine, exportQuarantineExcel,
-            hasIpCollision24, nodeLogs, logApiFilter, logSearch, logSort, toggleLogSort, loggedNodeIdsSet, logCounts, filteredLogs, getLogCategory, getIpapiDetailText, formatLogDate, burnFromLogs, removeLogItem, clearAllLogs, exportLogsExcel,
+            hasIpCollision24, nodeLogs, logApiFilter, logIspFilter, logBaseCategoryList, logIspOptions, logTop5Count, logSearch, showLogSearchHelp, appendLogSearchToken, resetLogFilters, logSort, toggleLogSort, loggedNodeIdsSet, logCounts, filteredLogs, getLogCategory, getIpapiDetailText, formatLogDate, burnFromLogs, removeLogItem, clearAllLogs, exportLogsExcel,
             showEncuestasModal, encuestasBloqueadas, encuestaBusqueda, bulkEncuestasText,
             openEncuestasModal, resultadosBusquedaEncuesta, cargarCodigosEncuesta, eliminarCodigoEncuesta, eliminarTodasEncuestas
         };

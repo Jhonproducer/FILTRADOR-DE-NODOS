@@ -23,6 +23,7 @@
         ::-webkit-scrollbar-thumb:hover { background: #4338ca; }
         .fade-enter-active, .fade-leave-active { transition: opacity 0.2s ease; }
         .fade-enter-from, .fade-leave-to { opacity: 0; }
+        .tabular-nums { font-variant-numeric: tabular-nums; }
     </style>
 </head>
 <body class="bg-slate-900 text-slate-200 font-sans h-[100dvh] w-full flex overflow-hidden antialiased selection:bg-indigo-500 selection:text-white">
@@ -83,7 +84,7 @@
                         </svg>
                     </div>
                     <h1 class="text-xl font-black tracking-widest text-white">ALIENS<span class="text-indigo-500">.sys</span></h1>
-                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-1.5 font-bold">v9.0 · ipapi.is + Scam · VET</p>
+                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-1.5 font-bold">v9.1 · Auto Guard · VET</p>
                 </div>
 
                 <nav class="flex-1 px-3 py-4 space-y-2">
@@ -129,20 +130,29 @@
                 </nav>
 
                 <!-- PANEL DE AUTOMATIZACIÓN Y CUOTA EN SIDEBAR -->
-                <div class="p-4 border-t border-slate-800 bg-slate-950/60 space-y-2.5 text-xs shrink-0">
+                <div class="p-4 border-t border-slate-800 bg-slate-950/60 space-y-2 text-xs shrink-0">
                     <div class="flex items-center justify-between gap-2">
                         <span class="text-slate-400 font-bold">Auto Radar (10m)</span>
-                        <button @click="toggleAutoNodes" :class="autoNodesEnabled ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400'" class="px-2.5 py-1 rounded-lg font-black text-[10px] transition-colors shrink-0">
+                        <button @click="toggleAutoNodes" :class="autoNodesEnabled ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400'" class="px-2.5 py-0.5 rounded-lg font-black text-[10px] transition-colors shrink-0">
                             {{ autoNodesEnabled ? 'ON' : 'OFF' }}
                         </button>
                     </div>
-                    <div class="pt-1 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
+                    <div class="flex items-center justify-between gap-2" title="Vigilante de Granja de Cuentas: ipapi.is cada 6h + Scamalytics cada 24h (con disparo de emergencia si una IP pasa a riesgo). Sincronizado por D1 para no gastar doble entre PC y teléfono.">
+                        <span class="text-slate-400 font-bold flex items-center gap-1.5">
+                            <span v-if="isAutoAccountsRunning" class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+                            Auto Cuentas (6h/24h)
+                        </span>
+                        <button @click="toggleAutoAccounts" :class="autoAccountsEnabled ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400'" class="px-2.5 py-0.5 rounded-lg font-black text-[10px] transition-colors shrink-0">
+                            {{ autoAccountsEnabled ? 'ON' : 'OFF' }}
+                        </button>
+                    </div>
+                    <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
                         <span class="text-slate-500 font-bold" title="Cuota diaria gratis de ipapi.is (reinicio 12:00 a. m. VET)">ipapi.is Hoy:</span>
-                        <span class="font-mono font-black" :class="ipapiQuotaState.used >= 900 ? 'text-rose-400' : 'text-sky-400'">{{ ipapiQuotaState.used }} / {{ IPAPI_DAILY_LIMIT }}</span>
+                        <span class="font-mono tabular-nums font-black" :class="ipapiQuotaState.used >= 900 ? 'text-rose-400' : 'text-sky-400'">{{ ipapiQuotaState.used }} / {{ IPAPI_DAILY_LIMIT }}</span>
                     </div>
                     <div class="flex items-center justify-between text-[11px]">
                         <span class="text-slate-500 font-bold" :title="'Cuota mensual Scamalytics (reinicio día 1 VET) · Quedan ' + scamQuotaRemaining + (scamQuotaState.apiReported ? ' · reportado API' : ' · contador D1')">Scam Mes:</span>
-                        <span class="font-mono font-black" :class="scamQuotaState.used >= 4500 ? 'text-rose-400' : (scamQuotaState.used >= 3500 ? 'text-amber-400' : 'text-amber-300')">{{ scamQuotaState.used }} / {{ scamQuotaLimit }}</span>
+                        <span class="font-mono tabular-nums font-black" :class="scamQuotaState.used >= 4500 ? 'text-rose-400' : (scamQuotaState.used >= 3500 ? 'text-amber-400' : 'text-amber-300')">{{ scamQuotaState.used }} / {{ scamQuotaLimit }}</span>
                     </div>
                 </div>
             </div>
@@ -277,31 +287,34 @@
 
                 <!-- ==================== VISTA: CUENTAS ==================== -->
                 <div v-show="currentTab === 'accounts'" class="bg-slate-800 rounded-2xl shadow-xl border border-slate-700 flex flex-col overflow-hidden">
-                    <div class="p-4 sm:p-5 border-b border-slate-700 flex flex-wrap gap-3 justify-between items-center bg-slate-900/50">
-                        <div class="flex flex-wrap gap-2.5">
-                            <button @click="addAccount" class="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-md flex items-center gap-2">
-                                <i data-lucide="plus" class="w-4 h-4"></i> Añadir Fila
+                    <div class="p-3.5 sm:px-5 border-b border-slate-700 flex flex-wrap gap-2.5 justify-between items-center bg-slate-900/50">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button @click="addAccount" class="bg-slate-700 hover:bg-slate-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-1.5">
+                                <i data-lucide="plus" class="w-3.5 h-3.5"></i> Añadir Fila
                             </button>
-                            <button @click="showBulkLoadModal = true" class="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-lg flex items-center gap-2 shadow-indigo-500/20">
-                                <i data-lucide="clipboard-paste" class="w-4 h-4"></i> Carga Masiva (Bulk)
+                            <button @click="showBulkLoadModal = true" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-1.5 shadow-indigo-500/20">
+                                <i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i> Carga Masiva
                             </button>
-                            <button @click="analyzeAllPendingIpapi" :disabled="isScanningIpapi" :class="isScanningIpapi ? 'opacity-50 cursor-not-allowed' : 'hover:bg-sky-500'" class="bg-sky-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-lg flex items-center gap-2 shadow-sky-500/20" title="Analiza cuentas pendientes en ipapi.is; si todas ya están chequeadas, te permite re-escanearlas todas (1,000/día)">
-                                <i data-lucide="scan-search" class="w-4 h-4"></i> {{ isScanningIpapi ? 'Analizando...' : 'Analizar ipapi.is' }}
+                            <button @click="analyzeAllPendingIpapi" :disabled="isScanningIpapi" :class="isScanningIpapi ? 'opacity-50 cursor-not-allowed' : 'hover:bg-sky-500'" class="bg-sky-600 text-white px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-1.5 shadow-sky-500/20" title="Analiza cuentas pendientes en ipapi.is; si todas ya están chequeadas, permite re-escanearlas (1,000/día)">
+                                <i data-lucide="scan-search" class="w-3.5 h-3.5"></i> {{ isScanningIpapi ? 'Analizando...' : 'Analizar ipapi.is' }}
                             </button>
-                            <button @click="analyzeAllPendingScamAccounts" :disabled="isScanningScamAccounts" :class="isScanningScamAccounts ? 'opacity-50 cursor-not-allowed' : 'hover:bg-amber-500'" class="bg-amber-600 text-slate-950 px-5 py-2.5 rounded-xl text-sm font-black transition-all shadow-lg flex items-center gap-2 shadow-amber-500/20" title="Analiza cuentas pendientes en Scamalytics; si todas ya están chequeadas, permite re-escanearlas (5,000/mes)">
-                                <i data-lucide="shield-check" class="w-4 h-4"></i> {{ isScanningScamAccounts ? 'Scam...' : 'Analizar Scam' }}
+                            <button @click="analyzeAllPendingScamAccounts" :disabled="isScanningScamAccounts" :class="isScanningScamAccounts ? 'opacity-50 cursor-not-allowed' : 'hover:bg-amber-500'" class="bg-amber-600 text-slate-950 px-4 py-2 rounded-xl text-xs font-black transition-all shadow-md flex items-center gap-1.5 shadow-amber-500/20" title="Analiza cuentas pendientes en Scamalytics; si todas ya están chequeadas, permite re-escanearlas (5,000/mes)">
+                                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> {{ isScanningScamAccounts ? 'Scam...' : 'Analizar Scam' }}
                             </button>
-                            <button @click="deleteAllAccounts" class="bg-red-700 hover:bg-red-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-md flex items-center gap-2" title="Borra todas las cuentas de una sola vez">
-                                <i data-lucide="trash-2" class="w-4 h-4"></i> Eliminar Todas
+                            <button @click="deleteAllAccounts" class="bg-red-700/90 hover:bg-red-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-1.5" title="Borra todas las cuentas de una sola vez">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Eliminar Todas
                             </button>
+                            <span v-if="isAutoAccountsRunning" class="px-2.5 py-1 rounded-lg bg-amber-950/80 text-amber-300 border border-amber-600/50 text-[11px] font-bold flex items-center gap-1.5">
+                                <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span> Vigilante activo...
+                            </span>
                         </div>
-                        <div class="relative w-full md:w-96 flex-shrink-0">
-                            <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none"><i data-lucide="search" class="w-4 h-4 text-slate-500"></i></div>
-                            <input type="text" v-model="accountSearch" placeholder="Buscar cuenta, IP, ISP, Región, PROXY, LIMPIA o risk..." class="w-full pl-11 pr-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:border-indigo-500 outline-none transition-all shadow-inner text-white">
+                        <div class="relative w-full md:w-80 flex-shrink-0">
+                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none"><i data-lucide="search" class="w-4 h-4 text-slate-500"></i></div>
+                            <input type="text" v-model="accountSearch" placeholder="Buscar cuenta, IP, ISP, Región, PROXY, LIMPIA..." class="w-full pl-10 pr-3.5 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs sm:text-sm focus:border-indigo-500 outline-none transition-all shadow-inner text-white">
                         </div>
                     </div>
-                    <div class="w-full overflow-x-auto max-h-[72dvh] overflow-y-auto">
-                        <table class="w-full text-left border-collapse min-w-[1140px]">
+                    <div class="w-full overflow-x-auto max-h-[calc(100dvh-185px)] overflow-y-auto">
+                        <table class="w-full text-left border-collapse min-w-[1080px]">
                             <thead class="sticky top-0 z-10 bg-slate-900 shadow-md border-b border-slate-700">
                                 <tr class="text-slate-400 text-[11px] uppercase tracking-widest">
                                     <th class="p-3.5 font-bold w-[8%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('name')">Cuenta <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
@@ -346,9 +359,8 @@
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                                             </button>
                                         </div>
-                                        <div v-if="isValidIpForRisk(acc.ip)" class="mt-1 flex items-center justify-center gap-1.5">
-                                            <a :href="'https://ipinfo.io/' + encodeURIComponent(acc.ip.trim())" target="_blank" rel="noopener noreferrer" class="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-sky-600 text-sky-400 hover:text-white border border-slate-700 text-[9px] font-black transition-colors" title="Abrir ficha completa en ipinfo.io">ipinfo ↗</a>
-                                            <a :href="'https://scamalytics.com/ip/' + encodeURIComponent(acc.ip.trim())" target="_blank" rel="noopener noreferrer" class="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-amber-600 text-amber-400 hover:text-white border border-slate-700 text-[9px] font-black transition-colors" title="Revisar score en Scamalytics">Scam ↗</a>
+                                        <div v-if="isValidIpForRisk(acc.ip)" class="mt-0.5 flex items-center justify-center">
+                                            <a :href="'https://ipinfo.io/' + encodeURIComponent(acc.ip.trim())" target="_blank" rel="noopener noreferrer" class="text-[10px] font-bold text-sky-400/80 hover:text-sky-300 hover:underline transition-colors" title="Abrir ficha completa en ipinfo.io">ipinfo ↗</a>
                                         </div>
                                     </td>
 
@@ -360,10 +372,10 @@
                                         <span v-if="!isValidIpForRisk(acc.ip)" class="text-slate-600 font-bold">-</span>
                                         <span v-else-if="analyzingIpapiUid === acc.uid" class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-900 text-sky-300 border border-sky-700/60 animate-pulse">Analizando...</span>
                                         <div v-else-if="acc.ipapi" class="flex flex-col items-center">
-                                            <button @click="analyzeAccountIpapi(acc)" class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border transition-opacity hover:opacity-80" :class="acc.ipapi.level === 'danger' ? 'bg-rose-900/50 text-rose-300 border-rose-700/60' : (acc.ipapi.level === 'warn' ? 'bg-amber-900/50 text-amber-300 border-amber-700/60' : 'bg-emerald-900/50 text-emerald-300 border-emerald-700/60')" :title="'Tipo: ' + (acc.ipapi.companyType || 'isp') + (acc.ipapi.abuserScore ? ' · Abuser: ' + acc.ipapi.abuserScore : '') + (acc.ipapi.vpnLastSeen ? ' · Vista: ' + acc.ipapi.vpnLastSeen : '') + ' · Clic para re-analizar'">
+                                            <button @click="analyzeAccountIpapi(acc)" class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border transition-opacity hover:opacity-80" :class="acc.ipapi.level === 'danger' ? 'bg-rose-900/50 text-rose-300 border-rose-700/60' : (acc.ipapi.level === 'warn' ? 'bg-amber-900/50 text-amber-300 border-amber-700/60' : 'bg-emerald-900/50 text-emerald-300 border-emerald-700/60')" :title="'Tipo: ' + (acc.ipapi.companyType || 'isp') + (acc.ipapi.abuserScore ? ' · Abuser: ' + acc.ipapi.abuserScore : '') + (acc.ipapi.vpnLastSeen ? ' · Vista: ' + acc.ipapi.vpnLastSeen : '') + (acc.ipapi.checkedAt ? ' · Chequeado ' + formatRelativeAge(acc.ipapi.checkedAt) : '') + ' · Clic para re-analizar'">
                                                 {{ acc.ipapi.label }}
                                             </button>
-                                            <span class="text-[9px] text-slate-400 mt-0.5 truncate max-w-[130px]">{{ acc.ipapi.companyType || 'isp' }}<template v-if="acc.ipapi.abuserScore"> · {{ acc.ipapi.abuserScore }}</template></span>
+                                            <span class="text-[10px] text-slate-400 mt-0.5 truncate max-w-[130px] tabular-nums">{{ (acc.ipapi.companyType || 'isp').toUpperCase() }}<template v-if="acc.ipapi.abuserScore"> · {{ acc.ipapi.abuserScore }}</template></span>
                                         </div>
                                         <button v-else @click="analyzeAccountIpapi(acc)" class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-sky-900/40 hover:bg-sky-600 text-sky-300 hover:text-white border border-sky-700/60 transition-colors" title="Consultar en ipapi.is">
                                             ANALIZAR
@@ -372,16 +384,19 @@
 
                                     <td class="p-3 align-middle text-center">
                                         <span v-if="!isValidIpForRisk(acc.ip)" class="text-slate-600 font-bold">-</span>
-                                        <span v-else-if="analyzingScamUid === acc.uid" class="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-900 text-amber-300 border border-amber-700/60 animate-pulse">Scam...</span>
+                                        <span v-else-if="analyzingScamUid === acc.uid" class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-900 text-amber-300 border border-amber-700/60 animate-pulse">Scam...</span>
                                         <div v-else-if="acc.scamalytics" class="flex flex-col items-center">
-                                            <button @click="analyzeAccountScam(acc)" class="px-2.5 py-1 rounded-full text-[10px] font-mono font-black uppercase tracking-wider border transition-opacity hover:opacity-80" :class="getScamBadgeClass(acc.scamalytics)" :title="getScamTooltip(acc.scamalytics) + ' · Clic para re-analizar'">
+                                            <button @click="analyzeAccountScam(acc)" class="px-2.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums font-black uppercase tracking-wider border transition-opacity hover:opacity-80" :class="getScamBadgeClass(acc.scamalytics)" :title="getScamTooltip(acc.scamalytics) + (acc.scamalytics.checkedAt ? ' · Chequeado ' + formatRelativeAge(acc.scamalytics.checkedAt) : '') + ' · Clic para re-analizar'">
                                                 {{ acc.scamalytics.score }}/100
                                             </button>
-                                            <span class="text-[9px] text-slate-400 mt-0.5 uppercase font-bold truncate max-w-[100px]">{{ acc.scamalytics.risk }}</span>
+                                            <a :href="'https://scamalytics.com/ip/' + encodeURIComponent(acc.ip.trim())" target="_blank" rel="noopener noreferrer" class="text-[9.5px] text-slate-400 hover:text-amber-300 mt-0.5 uppercase font-bold tracking-wide transition-colors" title="Abrir ficha completa en Scamalytics">{{ acc.scamalytics.risk }} ↗</a>
                                         </div>
-                                        <button v-else @click="analyzeAccountScam(acc)" class="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-900/30 hover:bg-amber-600 text-amber-300 hover:text-slate-950 border border-amber-700/60 transition-colors" title="Consultar score en Scamalytics (1 crédito)">
-                                            SCAM
-                                        </button>
+                                        <div v-else class="flex flex-col items-center gap-0.5">
+                                            <button @click="analyzeAccountScam(acc)" class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-900/30 hover:bg-amber-600 text-amber-300 hover:text-slate-950 border border-amber-700/60 transition-colors" title="Consultar score en Scamalytics (1 crédito)">
+                                                SCAM
+                                            </button>
+                                            <a :href="'https://scamalytics.com/ip/' + encodeURIComponent(acc.ip.trim())" target="_blank" rel="noopener noreferrer" class="text-[9px] text-slate-500 hover:text-amber-300 font-bold transition-colors">web ↗</a>
+                                        </div>
                                     </td>
 
                                     <td class="p-3 align-middle text-center">
@@ -603,66 +618,68 @@
 
                 </div>
 
-                <!-- ==================== VISTA: LOGS ==================== -->
-                <div v-show="currentTab === 'logs'" class="bg-slate-800 rounded-2xl shadow-xl border border-slate-700 flex flex-col overflow-hidden">
-                    <div class="p-4 sm:p-5 border-b border-slate-700 bg-slate-900/50 flex flex-col gap-3.5">
-                        <div class="flex flex-wrap justify-between items-center gap-3">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <button @click="logApiFilter = 'limpia_isp'" :class="logApiFilter === 'limpia_isp' ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-500/20' : 'bg-slate-900 text-emerald-300 border-emerald-700/60 hover:bg-slate-800'" class="px-3.5 py-1.5 rounded-xl text-xs font-black border transition-colors" title="Nodos residenciales puros (LIMPIA + tipo isp + sin choque /24)">
-                                    Limpias ISP ({{ logCounts.limpiaIsp }})
+                <!-- ==================== VISTA: LOGS (DISEÑO PRO 7 COLUMNAS · 1600x900) ==================== -->
+                <div v-show="currentTab === 'logs'" class="bg-slate-900/70 rounded-2xl shadow-xl border border-slate-700/80 flex flex-col overflow-hidden">
+                    <div class="p-3.5 sm:px-4 border-b border-slate-800 bg-slate-950/60 flex flex-col gap-2.5">
+                        <!-- FILA 1: PESTAÑAS DE CATEGORÍA + ACCIONES -->
+                        <div class="flex flex-wrap justify-between items-center gap-2">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <button @click="logApiFilter = 'limpia_isp'" :class="logApiFilter === 'limpia_isp' ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-500/20' : 'bg-slate-900 text-emerald-300 border-emerald-700/50 hover:bg-slate-800'" class="px-3 py-1.5 rounded-xl text-xs font-black border transition-colors tabular-nums" title="Nodos residenciales puros (LIMPIA + tipo isp + sin choque /24)">
+                                    Limpias ISP <span class="opacity-85">({{ logCounts.limpiaIsp }})</span>
                                 </button>
-                                <button @click="logApiFilter = 'rescatable'" :class="logApiFilter === 'rescatable' ? 'bg-sky-600 text-white border-sky-500 shadow-md shadow-sky-500/20' : 'bg-slate-900 text-sky-300 border-sky-700/60 hover:bg-slate-800'" class="px-3.5 py-1.5 rounded-xl text-xs font-black border transition-colors" title="VPN (Mysterium) + isp puro + Very Low + IP única + sin choque /24 (ordenadas por visto más viejo)">
-                                    Rescatables ({{ logCounts.rescatable }})
+                                <button @click="logApiFilter = 'rescatable'" :class="logApiFilter === 'rescatable' ? 'bg-sky-600 text-white border-sky-500 shadow-md shadow-sky-500/20' : 'bg-slate-900 text-sky-300 border-sky-700/50 hover:bg-slate-800'" class="px-3 py-1.5 rounded-xl text-xs font-black border transition-colors tabular-nums" title="VPN (Mysterium) + isp puro + Very Low + IP única + sin choque /24 (ordenadas por visto más viejo)">
+                                    Rescatables <span class="opacity-85">({{ logCounts.rescatable }})</span>
                                 </button>
-                                <button v-if="logCounts.limpiaOther > 0" @click="logApiFilter = 'limpia_other'" :class="logApiFilter === 'limpia_other' ? 'bg-amber-600 text-white border-amber-500' : 'bg-slate-900 text-amber-300 border-amber-700/60 hover:bg-slate-800'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors" title="Limpios pero tipo business o con choque /24">
+                                <button v-if="logCounts.limpiaOther > 0" @click="logApiFilter = 'limpia_other'" :class="logApiFilter === 'limpia_other' ? 'bg-amber-600 text-white border-amber-500' : 'bg-slate-900 text-amber-300 border-amber-700/50 hover:bg-slate-800'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors tabular-nums" title="Limpios pero tipo business o con choque /24">
                                     Business / Choque ({{ logCounts.limpiaOther }})
                                 </button>
-                                <button @click="logApiFilter = 'marked'" :class="logApiFilter === 'marked' ? 'bg-rose-600 text-white border-rose-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors" title="Resto de nodos marcados (se conservan para que el script los salte)">
+                                <button @click="logApiFilter = 'marked'" :class="logApiFilter === 'marked' ? 'bg-rose-600 text-white border-rose-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors tabular-nums" title="Resto de nodos marcados (se conservan para que el script los salte)">
                                     Otras Marcadas ({{ logCounts.marked }})
                                 </button>
-                                <button @click="logApiFilter = 'all'" :class="logApiFilter === 'all' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors">
+                                <button @click="logApiFilter = 'all'" :class="logApiFilter === 'all' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors tabular-nums">
                                     Todos ({{ nodeLogs.length }})
                                 </button>
                             </div>
 
-                            <div class="flex flex-wrap items-center gap-2">
-                                <button v-if="pendingScamInFilteredLogs.length > 0" @click="analyzePendingLogsScam" :disabled="isScanningScamLogs" :class="isScanningScamLogs ? 'opacity-50 cursor-not-allowed' : 'hover:bg-amber-500'" class="bg-amber-600 text-slate-950 px-3.5 py-2 rounded-xl text-xs font-black transition-all shadow-sm flex items-center gap-1.5" title="Consulta Scamalytics solo para los nodos visibles sin score aún">
-                                    <i data-lucide="shield-check" class="w-4 h-4"></i> {{ isScanningScamLogs ? 'Scam...' : 'Scam pendientes (' + pendingScamInFilteredLogs.length + ')' }}
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <button v-if="pendingScamInFilteredLogs.length > 0" @click="analyzePendingLogsScam" :disabled="isScanningScamLogs" :class="isScanningScamLogs ? 'opacity-50 cursor-not-allowed' : 'hover:bg-amber-500'" class="bg-amber-600 text-slate-950 px-3 py-1.5 rounded-xl text-xs font-black transition-all shadow-sm flex items-center gap-1.5 tabular-nums" title="Consulta Scamalytics solo para los nodos visibles sin score aún">
+                                    <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> {{ isScanningScamLogs ? 'Scam...' : 'Scam pendientes (' + pendingScamInFilteredLogs.length + ')' }}
                                 </button>
-                                <button @click="exportLogsExcel" :disabled="filteredLogs.length === 0" :class="filteredLogs.length === 0 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-emerald-600'" class="bg-emerald-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-2">
-                                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Exportar .xlsx
+                                <button @click="exportLogsExcel" :disabled="filteredLogs.length === 0" :class="filteredLogs.length === 0 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-emerald-600'" class="bg-emerald-700/90 text-white px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-1.5">
+                                    <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> .xlsx
                                 </button>
-                                <button v-if="nodeLogs.length > 0" @click="clearAllLogs" class="bg-slate-700 hover:bg-rose-600 text-slate-200 hover:text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5" title="Borra todos los registros de Logs">
+                                <button v-if="nodeLogs.length > 0" @click="clearAllLogs" class="bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white border border-slate-700 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5" title="Borra todos los registros de Logs">
                                     <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Vaciar
                                 </button>
                             </div>
                         </div>
 
-                        <div class="flex flex-wrap items-center justify-between gap-2.5">
-                            <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5 flex-1 min-w-[260px] max-w-3xl">
+                        <!-- FILA 2: DESPLEGABLE ISP + BUSCADOR INTELIGENTE + INDICADOR DE ORDEN -->
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 flex-1 min-w-[260px] max-w-3xl">
                                 <!-- SELECTOR COMPACTO DE ISP -->
-                                <div class="relative w-full sm:w-56 shrink-0">
-                                    <select v-model="logIspFilter" class="w-full appearance-none bg-slate-900 border border-slate-700 hover:border-indigo-500/70 focus:border-indigo-500 rounded-xl pl-3.5 pr-8 py-2 text-xs sm:text-sm font-bold text-white outline-none transition-colors cursor-pointer truncate" title="Filtrar Logs por operadora (ISP)">
+                                <div class="relative w-full sm:w-52 shrink-0">
+                                    <select v-model="logIspFilter" class="w-full appearance-none bg-slate-900 border border-slate-700 hover:border-indigo-500/70 focus:border-indigo-500 rounded-xl pl-3 pr-7 py-1.5 text-xs font-bold text-white outline-none transition-colors cursor-pointer truncate" title="Filtrar Logs por operadora (ISP)">
                                         <option value="">Todas las ISPs ({{ logBaseCategoryList.length }})</option>
                                         <option value="__TOP5__">★ Top 5 Hogar ({{ logTop5Count }})</option>
                                         <option v-for="opt in logIspOptions" :key="opt.value" :value="opt.value">{{ opt.label }} ({{ opt.count }})</option>
                                     </select>
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400"><path d="m6 9 6 6 6-6"/></svg>
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400"><path d="m6 9 6 6 6-6"/></svg>
                                 </div>
 
                                 <!-- BUSCADOR INTELIGENTE TODO-EN-UNO CON TRUCOS -->
                                 <div data-log-help class="relative flex-1 min-w-[220px]">
-                                    <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none"><i data-lucide="search" class="w-4 h-4 text-slate-500"></i></div>
+                                    <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"><i data-lucide="search" class="w-3.5 h-3.5 text-slate-500"></i></div>
                                     <input
                                         type="text"
                                         v-model="logSearch"
                                         @keydown.esc="showLogSearchHelp = false"
                                         placeholder="Todo en uno: ej. -london q>=2.5 s<=15 a=0  (pulsa ? para trucos)"
-                                        class="w-full pl-10 pr-16 py-2 bg-slate-900 border border-slate-700 focus:border-indigo-500 rounded-xl text-xs sm:text-sm outline-none text-white placeholder-slate-500"
+                                        class="w-full pl-9 pr-14 py-1.5 bg-slate-900 border border-slate-700 focus:border-indigo-500 rounded-xl text-xs outline-none text-white placeholder-slate-500"
                                     >
                                     <div class="absolute inset-y-0 right-1.5 flex items-center gap-1">
-                                        <button v-if="logSearch" @click="logSearch = ''" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-400 hover:text-white text-[11px] font-black flex items-center justify-center transition-colors" title="Limpiar búsqueda">✕</button>
-                                        <button @click.stop="showLogSearchHelp = !showLogSearchHelp" :class="showLogSearchHelp ? 'bg-indigo-600 text-white border-indigo-400' : 'bg-slate-800 text-slate-400 hover:text-white border-slate-700'" class="w-6 h-6 rounded-lg border text-[11px] font-black flex items-center justify-center transition-colors" title="Ver trucos de búsqueda">?</button>
+                                        <button v-if="logSearch" @click="logSearch = ''" class="w-5 h-5 rounded-md bg-slate-800 hover:bg-rose-600 text-slate-400 hover:text-white text-[10px] font-black flex items-center justify-center transition-colors" title="Limpiar búsqueda">✕</button>
+                                        <button @click.stop="showLogSearchHelp = !showLogSearchHelp" :class="showLogSearchHelp ? 'bg-indigo-600 text-white border-indigo-400' : 'bg-slate-800 text-slate-400 hover:text-white border-slate-700'" class="w-5 h-5 rounded-md border text-[10px] font-black flex items-center justify-center transition-colors" title="Ver trucos de búsqueda">?</button>
                                     </div>
 
                                     <!-- MINI GUÍA DE TRUCOS (SOLO SE ABRE AL PULSAR ?) -->
@@ -697,7 +714,7 @@
                                                 <button @click="appendLogSearchToken('v<=12-23')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-indigo-600 text-sky-300 hover:text-white font-mono text-[10px] shrink-0">v&lt;=12-23</button>
                                             </div>
                                             <div class="flex items-center justify-between gap-2">
-                                                <span><strong class="text-white font-mono">c:</strong> ciudad · <strong class="text-white font-mono">ip:</strong> prefijo · <strong class="text-white font-mono">t:isp</strong> tipo</span>
+                                                <span><strong class="text-white font-mono">c:</strong> ciudad · <strong class="text-white font-mono">ip:</strong> prefijo · <strong class="text-white font-mono">t:isp</strong> tipo · <strong class="text-white font-mono">n:</strong> nota</span>
                                                 <button @click="appendLogSearchToken('-choque')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-indigo-600 text-amber-300 hover:text-white font-mono text-[10px] shrink-0">-choque</button>
                                             </div>
                                         </div>
@@ -705,135 +722,154 @@
                                     </div>
                                 </div>
 
-                                <button v-if="logIspFilter || logSearch" @click="resetLogFilters" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-rose-600/80 text-slate-300 hover:text-white border border-slate-700 text-xs font-bold transition-colors shrink-0" title="Quitar filtro de ISP y búsqueda">
+                                <button v-if="logIspFilter || logSearch" @click="resetLogFilters" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-600/80 text-slate-300 hover:text-white border border-slate-700 text-xs font-bold transition-colors shrink-0" title="Quitar filtro de ISP y búsqueda">
                                     Limpiar
                                 </button>
                             </div>
 
-                            <div class="flex items-center gap-3 text-[11px] text-slate-400 font-bold">
-                                <span v-if="logIspFilter || logSearch" class="px-2.5 py-1 rounded-lg bg-indigo-950/80 text-indigo-300 border border-indigo-700/60 font-mono">
+                            <div class="flex items-center gap-2.5 text-[11px] text-slate-400 font-bold">
+                                <span v-if="logIspFilter || logSearch" class="px-2 py-0.5 rounded-lg bg-indigo-950/80 text-indigo-300 border border-indigo-700/60 font-mono tabular-nums">
                                     {{ filteredLogs.length }} resultado(s)
                                 </span>
-                                <span>
-                                    Orden: <span class="text-emerald-400">{{ logSort.field === 'best' ? (logApiFilter === 'rescatable' ? 'Visto más viejo → menor abuso → mayor Q' : 'Mejores residenciales primero (menor abuso + Scam + Q)') : logSort.field === 'scamalytics' ? 'Scamalytics (menor score)' : logSort.field === 'q_score' ? 'Score Mysterium (Q)' : logSort.field === 'abuser' ? 'Abuso ipapi.is' : logSort.field === 'testedAt' ? 'Fecha (VE)' : logSort.field }}</span>
+                                <span class="hidden xl:inline">
+                                    Orden: <span class="text-emerald-400">{{ logSort.field === 'best' ? (logApiFilter === 'rescatable' ? 'Visto más viejo → abuso → Q' : 'Mejores primero (abuso + Scam + Q)') : logSort.field === 'scamalytics' ? 'Scamalytics' : logSort.field === 'q_score' ? 'Score (Q)' : logSort.field === 'abuser' ? 'Abuso ipapi.is' : logSort.field === 'testedAt' ? 'Fecha (VE)' : logSort.field }}</span>
                                 </span>
                             </div>
                         </div>
                     </div>
 
-                    <div class="w-full overflow-x-auto max-h-[70dvh] overflow-y-auto">
-                        <table class="w-full text-left border-collapse min-w-[1160px]">
-                            <thead class="sticky top-0 z-10 bg-slate-900 shadow-md border-b border-slate-700">
-                                <tr class="text-slate-400 text-[11px] uppercase tracking-widest">
-                                    <th class="p-3.5 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap" @click="toggleLogSort('testedAt')">Fecha (VE) <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-3.5 font-bold text-center whitespace-nowrap">Nodo</th>
-                                    <th class="p-3.5 font-bold text-center">Ubicación / ISP</th>
-                                    <th class="p-3.5 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap" @click="toggleLogSort('q_score')">Score (Q) <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-3.5 font-bold text-center whitespace-nowrap">IP</th>
-                                    <th class="p-3.5 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap" @click="toggleLogSort('type')">Tipo <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-3.5 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap" @click="toggleLogSort('abuser')">ipapi.is / Abuso <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-3.5 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap" @click="toggleLogSort('scamalytics')">Scamalytics <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-3.5 font-bold text-center">Nota</th>
-                                    <th class="p-3.5 font-bold text-center whitespace-nowrap">Acción</th>
+                    <div class="w-full overflow-x-auto max-h-[calc(100dvh-210px)] overflow-y-auto">
+                        <table class="w-full text-left border-collapse min-w-[900px]">
+                            <thead class="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-sm border-b border-slate-800">
+                                <tr class="text-slate-400 text-[10.5px] uppercase tracking-wider">
+                                    <th class="py-2.5 pl-4 pr-2 font-bold text-left cursor-pointer hover:text-indigo-400 whitespace-nowrap w-[16%]" @click="toggleLogSort('testedAt')">Nodo / Fecha <i data-lucide="arrow-up-down" class="w-3 h-3 inline ml-0.5"></i></th>
+                                    <th class="py-2.5 px-2.5 font-bold text-left w-[24%]">Ubicación / ISP</th>
+                                    <th class="py-2.5 px-2 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap w-[7%]" @click="toggleLogSort('q_score')">Q <i data-lucide="arrow-up-down" class="w-3 h-3 inline ml-0.5"></i></th>
+                                    <th class="py-2.5 px-2.5 font-bold text-left whitespace-nowrap w-[16%]">IP</th>
+                                    <th class="py-2.5 px-2.5 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap w-[16%]" @click="toggleLogSort('abuser')">ipapi.is <i data-lucide="arrow-up-down" class="w-3 h-3 inline ml-0.5"></i></th>
+                                    <th class="py-2.5 px-2 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap w-[10%]" @click="toggleLogSort('scamalytics')">Scamalytics <i data-lucide="arrow-up-down" class="w-3 h-3 inline ml-0.5"></i></th>
+                                    <th class="py-2.5 pl-2 pr-4 font-bold text-right whitespace-nowrap w-[11%]">Acción</th>
                                 </tr>
                             </thead>
-                            <tbody class="text-xs divide-y divide-slate-700/50">
-                                <tr v-for="item in filteredLogs" :key="item.id" class="hover:bg-slate-700/25 transition-colors" :class="getLogCategory(item) === 'limpia_isp' ? 'bg-emerald-950/15' : (getLogCategory(item) === 'rescatable' ? 'bg-sky-950/15' : '')">
-                                    <td class="p-3 align-middle text-center text-slate-300 font-mono text-[11px] whitespace-nowrap" :title="formatVeDateTimeFull(item.testedAt)">
-                                        {{ formatLogDate(item.testedAt) }}
-                                    </td>
-
-                                    <td class="p-3 align-middle text-center whitespace-nowrap">
-                                        <div class="flex items-center justify-center gap-1">
-                                            <span class="font-mono font-bold text-indigo-300 text-xs">{{ item.id }}</span>
-                                            <button @click="copyToClipboard(item.id, 'Nodo')" class="w-6 h-6 rounded bg-slate-700 hover:bg-indigo-600 text-slate-300 inline-flex items-center justify-center" title="Copiar Nodo">
-                                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                            <tbody class="text-xs divide-y divide-slate-800/80">
+                                <tr v-for="item in filteredLogs" :key="item.id" class="transition-colors border-l-2" :class="getLogCategory(item) === 'limpia_isp' ? 'border-l-emerald-500/80 bg-emerald-950/10 hover:bg-emerald-950/25' : (getLogCategory(item) === 'rescatable' ? 'border-l-sky-500/80 bg-sky-950/10 hover:bg-sky-950/25' : (getLogCategory(item) === 'limpia_other' ? 'border-l-amber-500/70 bg-amber-950/10 hover:bg-amber-950/20' : 'border-l-rose-500/40 hover:bg-slate-800/50'))">
+                                    <!-- 1. NODO + FECHA (VE) -->
+                                    <td class="py-2.5 pl-3.5 pr-2 align-middle whitespace-nowrap">
+                                        <div class="flex items-center gap-1.5">
+                                            <span class="font-mono font-bold text-indigo-300 text-[12px] tracking-tight">{{ item.id }}</span>
+                                            <button @click="copyToClipboard(item.id, 'Nodo')" class="w-5 h-5 rounded bg-slate-800 hover:bg-indigo-600 text-slate-400 hover:text-white inline-flex items-center justify-center transition-colors shrink-0" title="Copiar Nodo ID">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
                                             </button>
                                         </div>
-                                    </td>
-
-                                    <td class="p-3 align-middle text-center max-w-[210px]">
-                                        <div class="font-bold text-slate-200 truncate" :title="item.city">{{ item.city || '—' }}</div>
-                                        <div class="text-[10px] text-slate-400 truncate mt-0.5" :title="(item.detectedIsp || item.asn_isp || '') + (item.county && item.county !== 'Desconocido' ? ' · ' + item.county : '')">
-                                            {{ item.detectedIsp && item.detectedIsp !== 'Desconocido' ? item.detectedIsp : (item.asn_isp || '—') }}
+                                        <div class="text-[10px] text-slate-500 font-mono tabular-nums mt-0.5" :title="formatVeDateTimeFull(item.testedAt)">
+                                            {{ formatLogDate(item.testedAt) }}
                                         </div>
                                     </td>
 
-                                    <td class="p-3 align-middle text-center whitespace-nowrap">
-                                        <span v-if="item.q_score" class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-mono font-black border" :class="parseFloat(item.q_score) >= 2 ? 'bg-emerald-900/40 text-emerald-300 border-emerald-700/60' : 'bg-amber-900/40 text-amber-300 border-amber-700/60'">
+                                    <!-- 2. UBICACIÓN / ISP (+ NOTA MANUAL DISCRETA SI EXISTE) -->
+                                    <td class="py-2.5 px-2.5 align-middle max-w-[270px]">
+                                        <div class="flex items-center gap-1.5 min-w-0">
+                                            <span class="font-bold text-slate-100 text-[12.5px] truncate" :title="item.city">{{ item.city || '—' }}</span>
+                                            <span v-if="item.city && cuentasEnCiudad(item.city) > 0" :class="cuentasEnCiudad(item.city) >= maxPorCiudad ? 'bg-rose-900/50 text-rose-300 border-rose-700/60' : 'bg-amber-900/40 text-amber-300 border-amber-700/50'" class="px-1.5 py-0 rounded text-[9.5px] font-mono font-black border shrink-0 tabular-nums" :title="cuentasEnCiudad(item.city) + ' cuenta(s) activa(s) en ' + item.city + ' (tope ' + maxPorCiudad + ')'">
+                                                {{ cuentasEnCiudad(item.city) }}/{{ maxPorCiudad }}
+                                            </span>
+                                        </div>
+                                        <div class="text-[11px] text-slate-400 truncate mt-0.5" :title="(item.detectedIsp || item.asn_isp || '') + (item.county && item.county !== 'Desconocido' ? ' · ' + item.county : '')">
+                                            {{ item.detectedIsp && item.detectedIsp !== 'Desconocido' ? item.detectedIsp : (item.asn_isp || '—') }}
+                                        </div>
+                                        <div v-if="editingLogNoteId === item.id" class="mt-1">
+                                            <input
+                                                :data-note-input="item.id"
+                                                type="text"
+                                                v-model="editingLogNoteText"
+                                                @keydown.enter="saveEditingLogNote(item)"
+                                                @keydown.esc="cancelEditingLogNote"
+                                                @blur="saveEditingLogNote(item)"
+                                                placeholder="Escribe nota y pulsa Enter..."
+                                                class="w-full bg-slate-950 border border-indigo-500 rounded-lg px-2 py-0.5 text-[11px] text-amber-200 outline-none"
+                                            >
+                                        </div>
+                                        <div v-else-if="hasCustomLogNote(item)" @click="startEditingLogNote(item)" class="mt-0.5 text-[10px] text-amber-300/90 truncate cursor-pointer hover:text-amber-200" :title="'Nota: ' + item.nota + ' (clic para editar)'">
+                                            ✎ {{ item.nota }}
+                                        </div>
+                                    </td>
+
+                                    <!-- 3. SCORE Q -->
+                                    <td class="py-2.5 px-2 align-middle text-center whitespace-nowrap">
+                                        <span v-if="item.q_score" class="inline-block px-2 py-0.5 rounded-md text-[11px] font-mono tabular-nums font-black border" :class="parseFloat(item.q_score) >= 2 ? 'bg-emerald-900/35 text-emerald-300 border-emerald-700/50' : (parseFloat(item.q_score) >= 1 ? 'bg-amber-900/35 text-amber-300 border-amber-700/50' : 'bg-rose-900/35 text-rose-300 border-rose-700/50')">
                                             {{ item.q_score }}
                                         </span>
                                         <span v-else class="text-slate-600">—</span>
                                     </td>
 
-                                    <td class="p-3 align-middle text-center whitespace-nowrap">
-                                        <div v-if="item.ip" class="flex items-center justify-center gap-1">
-                                            <span class="font-mono font-bold text-slate-200 text-[11px]">{{ item.ip }}</span>
-                                            <button @click="copyToClipboard(item.ip, 'IP')" class="w-6 h-6 rounded bg-slate-700 hover:bg-indigo-600 text-slate-300 inline-flex items-center justify-center" title="Copiar IP">
-                                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                                    <!-- 4. IP + MICRO-LINK IPINFO + CHOQUE /24 -->
+                                    <td class="py-2.5 px-2.5 align-middle whitespace-nowrap">
+                                        <div v-if="item.ip" class="flex items-center gap-1.5">
+                                            <span class="font-mono tabular-nums font-bold text-slate-100 text-[11.5px]">{{ item.ip }}</span>
+                                            <button @click="copyToClipboard(item.ip, 'IP')" class="w-5 h-5 rounded bg-slate-800 hover:bg-indigo-600 text-slate-400 hover:text-white inline-flex items-center justify-center transition-colors shrink-0" title="Copiar IP">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
                                             </button>
                                         </div>
                                         <span v-else class="text-slate-600">—</span>
-                                        <div v-if="isValidIpForRisk(item.ip)" class="mt-1 flex items-center justify-center gap-1.5">
-                                            <a :href="'https://ipinfo.io/' + encodeURIComponent(item.ip.trim())" target="_blank" rel="noopener noreferrer" class="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-sky-600 text-sky-400 hover:text-white border border-slate-700 text-[9px] font-black transition-colors" title="Abrir ficha completa en ipinfo.io">ipinfo ↗</a>
-                                            <a :href="'https://scamalytics.com/ip/' + encodeURIComponent(item.ip.trim())" target="_blank" rel="noopener noreferrer" class="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-amber-600 text-amber-400 hover:text-white border border-slate-700 text-[9px] font-black transition-colors" title="Revisar fraud score en Scamalytics">Scam ↗</a>
+                                        <div v-if="isValidIpForRisk(item.ip)" class="mt-0.5 flex items-center gap-2">
+                                            <a :href="'https://ipinfo.io/' + encodeURIComponent(item.ip.trim())" target="_blank" rel="noopener noreferrer" class="text-[10px] font-bold text-sky-400/80 hover:text-sky-300 hover:underline transition-colors" title="Abrir ficha completa en ipinfo.io">ipinfo ↗</a>
+                                            <span v-if="hasIpCollision24(item.ip)" class="px-1.5 py-0 rounded bg-rose-900/60 text-rose-300 border border-rose-700/60 text-[9.5px] font-black">Choque /24</span>
                                         </div>
-                                        <div v-if="hasIpCollision24(item.ip)" class="mt-1 text-[10px] font-black text-rose-400">Choque /24</div>
                                     </td>
 
-                                    <td class="p-3 align-middle text-center whitespace-nowrap">
-                                        <span v-if="item.ipapi && item.ipapi.companyType" class="inline-block px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase border" :class="String(item.ipapi.companyType).toLowerCase() === 'isp' ? 'bg-emerald-900/40 text-emerald-300 border-emerald-700/60' : (String(item.ipapi.companyType).toLowerCase() === 'business' ? 'bg-amber-900/40 text-amber-300 border-amber-700/60' : 'bg-rose-900/40 text-rose-300 border-rose-700/60')">
-                                            {{ item.ipapi.companyType }}
-                                        </span>
-                                        <span v-else class="text-slate-600">—</span>
-                                    </td>
-
-                                    <td class="p-3 align-middle text-center max-w-[200px]">
+                                    <!-- 5. IPAPI.IS (ESTADO + TIPO INTEGRADO + ABUSO/VISTO) -->
+                                    <td class="py-2.5 px-2.5 align-middle text-center max-w-[205px]">
                                         <template v-if="item.ipapi">
-                                            <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border whitespace-nowrap" :class="item.ipapi.level === 'danger' ? 'bg-rose-900/50 text-rose-300 border-rose-700/60' : (item.ipapi.level === 'warn' ? 'bg-amber-900/50 text-amber-300 border-amber-700/60' : 'bg-emerald-900/50 text-emerald-300 border-emerald-700/60')">
+                                            <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border whitespace-nowrap" :class="item.ipapi.level === 'danger' ? 'bg-rose-900/45 text-rose-300 border-rose-700/60' : (item.ipapi.level === 'warn' ? 'bg-amber-900/45 text-amber-300 border-amber-700/60' : 'bg-emerald-900/45 text-emerald-300 border-emerald-700/60')">
                                                 {{ item.ipapi.label }}
                                             </span>
-                                            <div class="text-[10px] text-slate-400 mt-1 truncate" :title="getIpapiDetailText(item.ipapi)">
-                                                {{ item.ipapi.abuserScore || '—' }}<template v-if="item.ipapi.vpnLastSeen"> · visto {{ item.ipapi.vpnLastSeen }}</template>
+                                            <div class="text-[10px] text-slate-400 mt-1 flex items-center justify-center gap-1 truncate tabular-nums" :title="getIpapiDetailText(item.ipapi)">
+                                                <span v-if="item.ipapi.companyType" class="uppercase font-black shrink-0" :class="String(item.ipapi.companyType).toLowerCase() === 'isp' ? 'text-emerald-400/85' : (String(item.ipapi.companyType).toLowerCase() === 'business' ? 'text-amber-400' : 'text-rose-400')">{{ item.ipapi.companyType }}</span>
+                                                <span v-if="item.ipapi.companyType" class="text-slate-600">·</span>
+                                                <span class="truncate">{{ formatLogIpapiSubline(item.ipapi) }}</span>
                                             </div>
                                         </template>
                                         <span v-else class="text-slate-600">Sin datos</span>
                                     </td>
 
-                                    <td class="p-3 align-middle text-center whitespace-nowrap">
+                                    <!-- 6. SCAMALYTICS (SCORE + ENLACE DIRECTO A WEB) -->
+                                    <td class="py-2.5 px-2 align-middle text-center whitespace-nowrap">
                                         <span v-if="!isValidIpForRisk(item.ip)" class="text-slate-600">—</span>
                                         <span v-else-if="analyzingLogScamId === item.id" class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-slate-900 text-amber-300 border border-amber-700/60 animate-pulse">Scam...</span>
                                         <div v-else-if="item.scamalytics" class="flex flex-col items-center">
-                                            <button @click="analyzeLogScam(item)" class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black border transition-opacity hover:opacity-80" :class="getScamBadgeClass(item.scamalytics)" :title="getScamTooltip(item.scamalytics) + ' · Clic para re-analizar'">
+                                            <button @click="analyzeLogScam(item)" class="inline-block px-2.5 py-0.5 rounded-full text-[10.5px] font-mono tabular-nums font-black border transition-opacity hover:opacity-80" :class="getScamBadgeClass(item.scamalytics)" :title="getScamTooltip(item.scamalytics) + ' · Clic para re-analizar'">
                                                 {{ item.scamalytics.score }}/100
                                             </button>
-                                            <span class="text-[10px] text-slate-400 mt-0.5 uppercase font-bold">{{ item.scamalytics.risk }}</span>
+                                            <a :href="'https://scamalytics.com/ip/' + encodeURIComponent(item.ip.trim())" target="_blank" rel="noopener noreferrer" class="text-[9.5px] text-slate-400 hover:text-amber-300 mt-0.5 uppercase font-bold tracking-wide transition-colors" title="Abrir ficha web en Scamalytics">{{ item.scamalytics.risk }} ↗</a>
                                         </div>
-                                        <button v-else @click="analyzeLogScam(item)" class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-900/30 hover:bg-amber-600 text-amber-300 hover:text-slate-950 border border-amber-700/60 transition-colors" title="Consultar Scamalytics para este nodo (1 crédito)">
-                                            Check
-                                        </button>
+                                        <div v-else class="flex flex-col items-center gap-0.5">
+                                            <button @click="analyzeLogScam(item)" class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-900/30 hover:bg-amber-600 text-amber-300 hover:text-slate-950 border border-amber-700/60 transition-colors" title="Consultar Scamalytics para este nodo (1 crédito)">
+                                                Check
+                                            </button>
+                                            <a :href="'https://scamalytics.com/ip/' + encodeURIComponent(item.ip.trim())" target="_blank" rel="noopener noreferrer" class="text-[9px] text-slate-500 hover:text-amber-300 font-bold transition-colors">web ↗</a>
+                                        </div>
                                     </td>
 
-                                    <td class="p-3 align-middle text-center min-w-[110px]">
-                                        <input v-model="item.nota" placeholder="Nota..." class="w-full bg-transparent border border-transparent hover:border-slate-700 focus:border-indigo-500 focus:bg-slate-900 rounded-lg px-2 py-1 text-xs text-slate-300 text-center outline-none">
-                                    </td>
-
-                                    <td class="p-3 align-middle text-center whitespace-nowrap">
-                                        <div class="flex items-center justify-center gap-1.5">
-                                            <button @click="openAccountSelectModal(item.id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white transition-colors" title="Asignar a Cuenta (conserva IP, ipapi.is y Scamalytics)">
+                                    <!-- 7. ACCIONES COMPACTAS (ASIGNAR, NOTA, CUARENTENA, BORRAR) -->
+                                    <td class="py-2.5 pl-2 pr-3.5 align-middle text-right whitespace-nowrap">
+                                        <div class="inline-flex items-center justify-end gap-1">
+                                            <button @click="openAccountSelectModal(item.id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white transition-colors shadow-sm" title="Asignar a Cuenta (conserva IP, ipapi.is y Scamalytics)">
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>
                                             </button>
-                                            <button @click="burnFromLogs(item.id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-700 hover:bg-rose-600 text-rose-400 hover:text-white transition-colors" title="Enviar a Cuarentena">
+                                            <button @click="startEditingLogNote(item)" :class="hasCustomLogNote(item) ? 'bg-amber-900/50 text-amber-300 border border-amber-700/60 hover:bg-amber-600 hover:text-slate-950' : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white'" class="w-7 h-7 inline-flex items-center justify-center rounded-lg transition-colors" :title="hasCustomLogNote(item) ? 'Editar nota: ' + item.nota : 'Añadir nota personal'">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+                                            </button>
+                                            <button @click="burnFromLogs(item.id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-800 hover:bg-rose-600 text-rose-400 hover:text-white transition-colors" title="Enviar a Cuarentena">
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
                                             </button>
-                                            <button @click="removeLogItem(item.id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-600 text-slate-400 hover:text-white transition-colors" title="Eliminar registro">
-                                                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                                            <button @click="removeLogItem(item.id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-800/70 hover:bg-slate-600 text-slate-500 hover:text-white transition-colors" title="Eliminar registro">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
                                             </button>
                                         </div>
                                     </td>
                                 </tr>
                                 <tr v-if="filteredLogs.length === 0">
-                                    <td colspan="10" class="p-14 text-center text-slate-500 font-bold text-sm">
+                                    <td colspan="7" class="p-14 text-center text-slate-500 font-bold text-sm">
                                         No hay registros en esta vista. Cambia el filtro arriba o corre el scanner v9.
                                     </td>
                                 </tr>
@@ -1057,9 +1093,15 @@ const AUTH_STORAGE_KEY = 'vpn_nexus_cloud_pass';
 const CLOUD_SYNC_DEBOUNCE_MS = 1200;
 
 // Configuración de automatización y cuotas (ipapi.is 1,000/día · Scamalytics 5,000/mes)
-const AUTO_NODES_INTERVAL_MS = 10 * 60 * 1000; // 10 minutos exactos para Mysterium
-const IPAPI_DAILY_LIMIT = 1000;                // Cuota diaria gratis de ipapi.is
-const SCAM_MONTHLY_LIMIT = 5000;               // Cuota mensual gratis de Scamalytics
+const AUTO_NODES_INTERVAL_MS = 10 * 60 * 1000;           // 10 minutos para Radar Mysterium
+const AUTO_ACCOUNTS_CHECK_INTERVAL_MS = 15 * 60 * 1000;  // Verifica cada 15m qué cuenta venció (0 créditos si ninguna venció)
+const AUTO_ACCOUNTS_IPAPI_MS = 6 * 60 * 60 * 1000;       // Granja de Cuentas: ipapi.is automático cada 6 horas
+const AUTO_ACCOUNTS_SCAM_MS = 24 * 60 * 60 * 1000;       // Granja de Cuentas: Scamalytics automático cada 24 horas
+const AUTO_SCAM_EMERGENCY_COOLDOWN_MS = 30 * 60 * 1000;  // Cooldown 30m para disparo de emergencia Scamalytics
+const AUTO_IPAPI_SAFETY_RESERVE = 20;                    // Reserva 20 consultas diarias ipapi.is para uso manual
+const AUTO_SCAM_SAFETY_RESERVE = 20;                     // Reserva 20 créditos mensuales Scamalytics para uso manual
+const IPAPI_DAILY_LIMIT = 1000;                          // Cuota diaria gratis de ipapi.is
+const SCAM_MONTHLY_LIMIT = 5000;                         // Cuota mensual gratis de Scamalytics
 
 const STORAGE_KEYS = {
     accounts: 'vpn_nexus_acc',
@@ -1325,8 +1367,10 @@ createApp({
         const analyzingLogScamId = ref(null);
         const isScanningScamLogs = ref(false);
 
-        // Automatización Radar y cuotas (ipapi.is 1,000/día · Scamalytics 5,000/mes)
+        // Automatización Radar + Vigilante de Cuentas y cuotas (ipapi.is 1,000/día · Scamalytics 5,000/mes)
         const autoNodesEnabled = ref(true);
+        const autoAccountsEnabled = ref(true);
+        const isAutoAccountsRunning = ref(false);
         const ipapiQuotaState = ref({ date: getTodayKey(), used: 0 });
         const scamQuotaState = ref({
             month: getMonthKey(),
@@ -1359,6 +1403,8 @@ createApp({
         const logSearch = ref('');
         const showLogSearchHelp = ref(false);
         const logSort = ref({ field: 'best', desc: false });
+        const editingLogNoteId = ref(null);
+        const editingLogNoteText = ref('');
         const bulkBlacklistText = ref('');
 
         const showBulkLoadModal = ref(false);
@@ -1383,9 +1429,11 @@ createApp({
         let chartInstance = null;
         let statusTimer = null;
         let nodesAutoTimer = null;
+        let accountsAutoTimer = null;
         let tickTimer = null;
         let clockTimer = null;
         let cloudSaveTimer = null;
+        let lastCloudSyncAt = 0;
         let isHydratingCloud = false;
         let pendingCloudBatch = {};
         const saveTimers = {};
@@ -1610,6 +1658,7 @@ createApp({
 
             if (savedAutoCfg && typeof savedAutoCfg === 'object') {
                 if (typeof savedAutoCfg.nodes === 'boolean') autoNodesEnabled.value = savedAutoCfg.nodes;
+                if (typeof savedAutoCfg.accounts === 'boolean') autoAccountsEnabled.value = savedAutoCfg.accounts;
             }
             if (savedIpapiQuota && savedIpapiQuota.date === getTodayKey() && typeof savedIpapiQuota.used === 'number') {
                 ipapiQuotaState.value = savedIpapiQuota;
@@ -1630,7 +1679,8 @@ createApp({
             [STORAGE_KEYS.lastFetch]: lastFetchInfo.value,
             [STORAGE_KEYS.ispAudit]: ispAudit.value,
             [STORAGE_KEYS.autoConfig]: {
-                nodes: autoNodesEnabled.value
+                nodes: autoNodesEnabled.value,
+                accounts: autoAccountsEnabled.value
             },
             [STORAGE_KEYS.ipapiQuota]: ipapiQuotaState.value,
             [STORAGE_KEYS.scamQuota]: scamQuotaState.value,
@@ -1722,7 +1772,11 @@ createApp({
             const cfg = state[STORAGE_KEYS.autoConfig];
             if (cfg && typeof cfg === 'object') {
                 if (typeof cfg.nodes === 'boolean') autoNodesEnabled.value = cfg.nodes;
-                safeSaveJSON(STORAGE_KEYS.autoConfig, { nodes: autoNodesEnabled.value });
+                if (typeof cfg.accounts === 'boolean') autoAccountsEnabled.value = cfg.accounts;
+                safeSaveJSON(STORAGE_KEYS.autoConfig, {
+                    nodes: autoNodesEnabled.value,
+                    accounts: autoAccountsEnabled.value
+                });
             }
             const qIpapi = state[STORAGE_KEYS.ipapiQuota];
             if (qIpapi && qIpapi.date === getTodayKey() && typeof qIpapi.used === 'number') {
@@ -1763,6 +1817,7 @@ createApp({
                 if (data.state && Object.keys(data.state).length > 0) {
                     applyCloudState(data.state);
                 }
+                lastCloudSyncAt = Date.now();
                 cloudStatus.value = 'synced';
                 if (!silent) showStatus('☁️ Sincronizado con Cloudflare D1.', 3000);
                 return true;
@@ -1776,6 +1831,7 @@ createApp({
         const stopBackgroundTimers = () => {
             if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
             if (nodesAutoTimer) { clearInterval(nodesAutoTimer); nodesAutoTimer = null; }
+            if (accountsAutoTimer) { clearInterval(accountsAutoTimer); accountsAutoTimer = null; }
         };
 
         const runCatchUpChecks = () => {
@@ -1786,6 +1842,9 @@ createApp({
                 if (!lastTs || (Date.now() - lastTs) >= AUTO_NODES_INTERVAL_MS) {
                     fetchMysteriumAPI(true);
                 }
+            }
+            if (autoAccountsEnabled.value) {
+                setTimeout(() => runAutoAccountsGuard(), 1800);
             }
         };
 
@@ -1801,6 +1860,12 @@ createApp({
                     fetchMysteriumAPI(true);
                 }
             }, AUTO_NODES_INTERVAL_MS);
+
+            accountsAutoTimer = setInterval(() => {
+                if (autoAccountsEnabled.value && isAuthenticated.value) {
+                    runAutoAccountsGuard();
+                }
+            }, AUTO_ACCOUNTS_CHECK_INTERVAL_MS);
         };
 
         const loginWithPassword = async (pwd, isAuto = false) => {
@@ -1836,6 +1901,7 @@ createApp({
                 isAuthenticated.value = true;
                 loginPasswordInput.value = '';
 
+                lastCloudSyncAt = Date.now();
                 const cloudHasData = data.state && Object.keys(data.state).length > 0;
                 if (cloudHasData) {
                     applyCloudState(data.state);
@@ -1894,9 +1960,10 @@ createApp({
         watch(encuestasBloqueadas, () => scheduleSave(STORAGE_KEYS.encuestas, () => encuestasBloqueadas.value), { deep: true });
         watch(lastFetchInfo, () => scheduleSave(STORAGE_KEYS.lastFetch, () => lastFetchInfo.value, 50), { deep: true });
         watch(ispAudit, () => scheduleSave(STORAGE_KEYS.ispAudit, () => ispAudit.value, 50), { deep: true });
-        watch(autoNodesEnabled, () => {
+        watch([autoNodesEnabled, autoAccountsEnabled], () => {
             scheduleSave(STORAGE_KEYS.autoConfig, () => ({
-                nodes: autoNodesEnabled.value
+                nodes: autoNodesEnabled.value,
+                accounts: autoAccountsEnabled.value
             }), 50);
         });
         watch(ipapiQuotaState, () => scheduleSave(STORAGE_KEYS.ipapiQuota, () => ipapiQuotaState.value, 50), { deep: true });
@@ -1979,7 +2046,7 @@ createApp({
                     checkedAt: Date.now()
                 };
 
-                if (prevIpapi && prevIpapi.level !== 'danger' && level === 'danger') {
+                if (level === 'danger' && (!prevIpapi || prevIpapi.level !== 'danger')) {
                     const alreadyAlerted = burnedAlerts.value.some(b => b.uid === acc.uid && b.ip === ipClean);
                     if (!alreadyAlerted) {
                         burnedAlerts.value.unshift({
@@ -2118,7 +2185,7 @@ createApp({
                 const parsed = await fetchScamalyticsScore(ipClean);
                 acc.scamalytics = parsed;
 
-                if (prevScam && prevScam.level !== 'danger' && parsed.level === 'danger') {
+                if (parsed.level === 'danger' && (!prevScam || prevScam.level !== 'danger')) {
                     const alreadyAlerted = burnedAlerts.value.some(b => b.uid === acc.uid && b.ip === ipClean);
                     if (!alreadyAlerted) {
                         burnedAlerts.value.unshift({
@@ -2223,6 +2290,105 @@ ${err.message}`);
         const toggleAutoNodes = () => {
             autoNodesEnabled.value = !autoNodesEnabled.value;
             showStatus(autoNodesEnabled.value ? 'Auto-Radar Mysterium activado (cada 10 min).' : 'Auto-Radar Mysterium pausado.');
+        };
+        const formatRelativeAge = (ts) => {
+            if (!ts) return '';
+            const mins = Math.max(0, Math.round((nowTick.value - Number(ts)) / 60000));
+            if (mins < 1) return 'hace <1m';
+            if (mins < 60) return `hace ${mins}m`;
+            const hrs = Math.floor(mins / 60);
+            if (hrs < 24) return `hace ${hrs}h`;
+            const days = Math.floor(hrs / 24);
+            return `hace ${days}d`;
+        };
+
+        // --- VIGILANTE AUTOMÁTICO DE GRANJA DE CUENTAS (ipapi.is 6h · Scamalytics 24h + Emergencia) ---
+        const runAutoAccountsGuard = async () => {
+            if (!isAuthenticated.value || !autoAccountsEnabled.value) return;
+            if (isAutoAccountsRunning.value || isScanningIpapi.value || isScanningScamAccounts.value) return;
+
+            syncDailyQuotaDate();
+
+            // Blindaje PC + teléfono: si hace >3 min no sincronizamos D1 y no hay cambios locales sin guardar,
+            // refrescamos primero para leer los checkedAt hechos desde otro dispositivo y evitar doble gasto.
+            if ((Date.now() - lastCloudSyncAt) > 3 * 60 * 1000 && Object.keys(pendingCloudBatch).length === 0) {
+                await syncFromCloud(true);
+            }
+            if (!isAuthenticated.value || !autoAccountsEnabled.value) return;
+
+            const now = Date.now();
+            const validAccounts = accounts.value.filter(a => isValidIpForRisk(a.ip));
+            if (validAccounts.length === 0) return;
+
+            const dueIpapi = validAccounts.filter(a => !a.ipapi || !a.ipapi.checkedAt || (now - Number(a.ipapi.checkedAt)) >= AUTO_ACCOUNTS_IPAPI_MS);
+            const dueScam = validAccounts.filter(a => !a.scamalytics || !a.scamalytics.checkedAt || (now - Number(a.scamalytics.checkedAt)) >= AUTO_ACCOUNTS_SCAM_MS);
+
+            if (dueIpapi.length === 0 && dueScam.length === 0) return;
+
+            isAutoAccountsRunning.value = true;
+            let ipapiDone = 0;
+            let scamDone = 0;
+            const scamCheckedUids = new Set();
+
+            try {
+                // 1) Barrido ipapi.is (cada 6h, respetando reserva manual)
+                for (const acc of dueIpapi) {
+                    if (!isAuthenticated.value || !autoAccountsEnabled.value) break;
+                    syncDailyQuotaDate();
+                    if (ipapiQuotaState.value.used >= (IPAPI_DAILY_LIMIT - AUTO_IPAPI_SAFETY_RESERVE)) break;
+                    if (!isValidIpForRisk(acc.ip)) continue;
+
+                    const ok = await analyzeAccountIpapi(acc, true);
+                    if (ok) {
+                        ipapiDone++;
+                        // Disparo de emergencia Scamalytics si ipapi.is marcó peligro
+                        if (acc.ipapi && acc.ipapi.level === 'danger') {
+                            const lastScamTs = Number((acc.scamalytics && acc.scamalytics.checkedAt) || 0);
+                            if (scamQuotaRemaining.value > AUTO_SCAM_SAFETY_RESERVE && (!lastScamTs || (Date.now() - lastScamTs) >= AUTO_SCAM_EMERGENCY_COOLDOWN_MS)) {
+                                const okSc = await analyzeAccountScam(acc, true);
+                                if (okSc) {
+                                    scamDone++;
+                                    scamCheckedUids.add(acc.uid);
+                                }
+                                await new Promise(r => setTimeout(r, 250));
+                            }
+                        }
+                    }
+                    await new Promise(r => setTimeout(r, 320));
+                }
+
+                // 2) Auditoría diaria Scamalytics (cada 24h, respetando reserva manual)
+                for (const acc of dueScam) {
+                    if (!isAuthenticated.value || !autoAccountsEnabled.value) break;
+                    if (scamCheckedUids.has(acc.uid)) continue;
+                    syncDailyQuotaDate();
+                    if (scamQuotaRemaining.value <= AUTO_SCAM_SAFETY_RESERVE) break;
+                    if (!isValidIpForRisk(acc.ip)) continue;
+
+                    const ok = await analyzeAccountScam(acc, true);
+                    if (ok) scamDone++;
+                    await new Promise(r => setTimeout(r, 280));
+                }
+
+                if ((ipapiDone > 0 || scamDone > 0) && burnedAlerts.value.length === 0) {
+                    const parts = [];
+                    if (ipapiDone > 0) parts.push(`${ipapiDone} ipapi.is`);
+                    if (scamDone > 0) parts.push(`${scamDone} Scam`);
+                    showStatus(`🛡️ Auto Cuentas: ${parts.join(' · ')} actualizadas.`, 4000);
+                }
+            } finally {
+                isAutoAccountsRunning.value = false;
+            }
+        };
+
+        const toggleAutoAccounts = () => {
+            autoAccountsEnabled.value = !autoAccountsEnabled.value;
+            if (autoAccountsEnabled.value) {
+                showStatus('🛡️ Auto Cuentas activado (ipapi 6h · Scam 24h).', 3500);
+                setTimeout(() => runAutoAccountsGuard(), 500);
+            } else {
+                showStatus('Auto Cuentas pausado.');
+            }
         };
 
 
@@ -2814,6 +2980,50 @@ ${err.message}`);
             if (ipapi.abuserScore) parts.push(ipapi.abuserScore);
             if (ipapi.vpnLastSeen) parts.push(`visto ${ipapi.vpnLastSeen}`);
             if (ipapi.isMobile) parts.push('móvil');
+            return parts.join(' · ') || '—';
+        };
+        const hasCustomLogNote = (item) => {
+            const nota = String((item && item.nota) || '').trim();
+            if (!nota) return false;
+            return !/^auto-scanner(\s+v\d+(?:\.\d+)?)?$/i.test(nota);
+        };
+
+        const startEditingLogNote = (item) => {
+            if (!item) return;
+            editingLogNoteId.value = item.id;
+            editingLogNoteText.value = hasCustomLogNote(item) ? String(item.nota).trim() : '';
+            nextTick(() => {
+                const el = document.querySelector(`[data-note-input="${item.id}"]`);
+                if (el) {
+                    el.focus();
+                    el.select();
+                }
+            });
+        };
+
+        const saveEditingLogNote = (item) => {
+            if (editingLogNoteId.value !== (item && item.id)) return;
+            item.nota = String(editingLogNoteText.value || '').trim();
+            editingLogNoteId.value = null;
+            editingLogNoteText.value = '';
+        };
+
+        const cancelEditingLogNote = () => {
+            editingLogNoteId.value = null;
+            editingLogNoteText.value = '';
+        };
+
+        const formatLogIpapiSubline = (ipapi) => {
+            if (!ipapi) return '—';
+            const parts = [];
+            if (ipapi.vpnLastSeen) {
+                const shortSeen = String(ipapi.vpnLastSeen).replace(/^\d{4}-/, '');
+                parts.push(`visto ${shortSeen}`);
+            }
+            if (ipapi.abuserScore) {
+                const ab = String(ipapi.abuserScore).trim();
+                parts.push(ipapi.vpnLastSeen ? ab.replace(/\s*\([^)]*\)/, '') : ab);
+            }
             return parts.join(' · ') || '—';
         };
 
@@ -3663,14 +3873,14 @@ Créditos este mes: ${scamQuotaState.value.used}/${scamQuotaLimit.value} (quedan
             analyzingScamUid, isScanningScamAccounts, analyzeAccountScam, analyzeAllPendingScamAccounts,
             analyzingLogScamId, isScanningScamLogs, analyzeLogScam, pendingScamInFilteredLogs, analyzePendingLogsScam,
             getScamBadgeClass, getScamTooltip, scamQuotaState, scamQuotaLimit, scamQuotaRemaining, SCAM_MONTHLY_LIMIT,
-            autoNodesEnabled, toggleAutoNodes, burnedAlerts, dismissBurnedAlerts,
+            autoNodesEnabled, toggleAutoNodes, autoAccountsEnabled, toggleAutoAccounts, isAutoAccountsRunning, formatRelativeAge, burnedAlerts, dismissBurnedAlerts,
             showBulkLoadModal, bulkLoadText, bulkReplaceExisting, processBulkLoad, fetchSingleISP, forceEnrichmentSweep,
             ispStats, autoDetectIP, manualIPCheck, undoIp,
             showAccountSelectModal, nodeToAssign, nodeToAssignCity, openAccountSelectModal, confirmAssign,
             downloadBackup, restoreBackup, isFetchingPool,
             maxPorCiudad, cityCounts, cuentasEnCiudad,
             blacklistActivos, blacklistArchivados, showArchivedQuarantine, toggleArchivedQuarantine, exportQuarantineExcel,
-            hasIpCollision24, nodeLogs, logApiFilter, logIspFilter, logBaseCategoryList, logIspOptions, logTop5Count, logSearch, showLogSearchHelp, appendLogSearchToken, resetLogFilters, logSort, toggleLogSort, loggedNodeIdsSet, logCounts, filteredLogs, getLogCategory, getIpapiDetailText, formatLogDate, burnFromLogs, removeLogItem, clearAllLogs, exportLogsExcel,
+            hasIpCollision24, nodeLogs, logApiFilter, logIspFilter, logBaseCategoryList, logIspOptions, logTop5Count, logSearch, showLogSearchHelp, appendLogSearchToken, resetLogFilters, logSort, toggleLogSort, loggedNodeIdsSet, logCounts, filteredLogs, getLogCategory, getIpapiDetailText, formatLogIpapiSubline, hasCustomLogNote, editingLogNoteId, editingLogNoteText, startEditingLogNote, saveEditingLogNote, cancelEditingLogNote, formatLogDate, burnFromLogs, removeLogItem, clearAllLogs, exportLogsExcel,
             showEncuestasModal, encuestasBloqueadas, encuestaBusqueda, bulkEncuestasText,
             openEncuestasModal, resultadosBusquedaEncuesta, cargarCodigosEncuesta, eliminarCodigoEncuesta, eliminarTodasEncuestas
         };

@@ -83,7 +83,7 @@
                         </svg>
                     </div>
                     <h1 class="text-xl font-black tracking-widest text-white">ALIENS<span class="text-indigo-500">.sys</span></h1>
-                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-1.5 font-bold">v8.2 · ipapi.is · VET</p>
+                    <p class="text-[10px] uppercase tracking-widest text-slate-400 mt-1.5 font-bold">v9.0 · ipapi.is + Scam · VET</p>
                 </div>
 
                 <nav class="flex-1 px-3 py-4 space-y-2">
@@ -139,6 +139,10 @@
                     <div class="pt-1 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
                         <span class="text-slate-500 font-bold" title="Cuota diaria gratis de ipapi.is (reinicio 12:00 a. m. VET)">ipapi.is Hoy:</span>
                         <span class="font-mono font-black" :class="ipapiQuotaState.used >= 900 ? 'text-rose-400' : 'text-sky-400'">{{ ipapiQuotaState.used }} / {{ IPAPI_DAILY_LIMIT }}</span>
+                    </div>
+                    <div class="flex items-center justify-between text-[11px]">
+                        <span class="text-slate-500 font-bold" :title="'Cuota mensual Scamalytics (reinicio día 1 VET) · Quedan ' + scamQuotaRemaining + (scamQuotaState.apiReported ? ' · reportado API' : ' · contador D1')">Scam Mes:</span>
+                        <span class="font-mono font-black" :class="scamQuotaState.used >= 4500 ? 'text-rose-400' : (scamQuotaState.used >= 3500 ? 'text-amber-400' : 'text-amber-300')">{{ scamQuotaState.used }} / {{ scamQuotaLimit }}</span>
                     </div>
                 </div>
             </div>
@@ -202,7 +206,7 @@
                     <div class="flex items-center gap-3">
                         <span class="w-9 h-9 rounded-xl bg-rose-600/30 text-rose-400 flex items-center justify-center font-black">!</span>
                         <div>
-                            <p class="text-xs font-black text-rose-300 uppercase tracking-wider">Alerta ipapi.is — IP(s) marcadas como VPN/Proxy</p>
+                            <p class="text-xs font-black text-rose-300 uppercase tracking-wider">Alerta Riesgo — IP(s) marcadas en ipapi.is / Scamalytics</p>
                             <p class="text-xs text-rose-200/90 mt-0.5">
                                 <span v-for="(al, idx) in burnedAlerts" :key="al.uid + al.ip">
                                     <strong>{{ al.name }}</strong> ({{ al.ip }} → {{ al.label }})<span v-if="idx < burnedAlerts.length - 1"> · </span>
@@ -284,28 +288,32 @@
                             <button @click="analyzeAllPendingIpapi" :disabled="isScanningIpapi" :class="isScanningIpapi ? 'opacity-50 cursor-not-allowed' : 'hover:bg-sky-500'" class="bg-sky-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-lg flex items-center gap-2 shadow-sky-500/20" title="Analiza cuentas pendientes en ipapi.is; si todas ya están chequeadas, te permite re-escanearlas todas (1,000/día)">
                                 <i data-lucide="scan-search" class="w-4 h-4"></i> {{ isScanningIpapi ? 'Analizando...' : 'Analizar ipapi.is' }}
                             </button>
+                            <button @click="analyzeAllPendingScamAccounts" :disabled="isScanningScamAccounts" :class="isScanningScamAccounts ? 'opacity-50 cursor-not-allowed' : 'hover:bg-amber-500'" class="bg-amber-600 text-slate-950 px-5 py-2.5 rounded-xl text-sm font-black transition-all shadow-lg flex items-center gap-2 shadow-amber-500/20" title="Analiza cuentas pendientes en Scamalytics; si todas ya están chequeadas, permite re-escanearlas (5,000/mes)">
+                                <i data-lucide="shield-check" class="w-4 h-4"></i> {{ isScanningScamAccounts ? 'Scam...' : 'Analizar Scam' }}
+                            </button>
                             <button @click="deleteAllAccounts" class="bg-red-700 hover:bg-red-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-md flex items-center gap-2" title="Borra todas las cuentas de una sola vez">
                                 <i data-lucide="trash-2" class="w-4 h-4"></i> Eliminar Todas
                             </button>
                         </div>
                         <div class="relative w-full md:w-96 flex-shrink-0">
                             <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none"><i data-lucide="search" class="w-4 h-4 text-slate-500"></i></div>
-                            <input type="text" v-model="accountSearch" placeholder="Buscar cuenta, IP, ISP, Región, PROXY o LIMPIA..." class="w-full pl-11 pr-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:border-indigo-500 outline-none transition-all shadow-inner text-white">
+                            <input type="text" v-model="accountSearch" placeholder="Buscar cuenta, IP, ISP, Región, PROXY, LIMPIA o risk..." class="w-full pl-11 pr-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:border-indigo-500 outline-none transition-all shadow-inner text-white">
                         </div>
                     </div>
                     <div class="w-full overflow-x-auto max-h-[72dvh] overflow-y-auto">
-                        <table class="w-full text-left border-collapse min-w-[1020px]">
+                        <table class="w-full text-left border-collapse min-w-[1140px]">
                             <thead class="sticky top-0 z-10 bg-slate-900 shadow-md border-b border-slate-700">
                                 <tr class="text-slate-400 text-[11px] uppercase tracking-widest">
-                                    <th class="p-3.5 font-bold w-[9%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('name')">Cuenta <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-3.5 font-bold w-[9%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('fecha')">Fecha <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-3.5 font-bold w-[14%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('nodeId')">Nodo ID (14) <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-3.5 font-bold w-[16%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('ip')">IP Pública <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-3.5 font-bold w-[13%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('county')">Región Local <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-3.5 font-bold w-[12%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('isp')">ISP <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-3.5 font-bold w-[13%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('ipapi')">ipapi.is <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
-                                    <th class="p-3.5 font-bold w-[6%] text-center">Estado</th>
-                                    <th class="p-3.5 font-bold w-[8%] text-center">Acción</th>
+                                    <th class="p-3.5 font-bold w-[8%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('name')">Cuenta <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold w-[8%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('fecha')">Fecha <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold w-[13%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('nodeId')">Nodo ID (14) <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold w-[15%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('ip')">IP Pública <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold w-[11%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('county')">Región Local <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold w-[11%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('isp')">ISP <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold w-[12%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('ipapi')">ipapi.is <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold w-[10%] text-center cursor-pointer hover:text-indigo-400" @click="toggleAccountSort('scamalytics')">Scamalytics <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold w-[5%] text-center">Estado</th>
+                                    <th class="p-3.5 font-bold w-[7%] text-center">Acción</th>
                                 </tr>
                             </thead>
                             <tbody class="text-sm divide-y divide-slate-700/50">
@@ -359,6 +367,20 @@
                                         </div>
                                         <button v-else @click="analyzeAccountIpapi(acc)" class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-sky-900/40 hover:bg-sky-600 text-sky-300 hover:text-white border border-sky-700/60 transition-colors" title="Consultar en ipapi.is">
                                             ANALIZAR
+                                        </button>
+                                    </td>
+
+                                    <td class="p-3 align-middle text-center">
+                                        <span v-if="!isValidIpForRisk(acc.ip)" class="text-slate-600 font-bold">-</span>
+                                        <span v-else-if="analyzingScamUid === acc.uid" class="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-900 text-amber-300 border border-amber-700/60 animate-pulse">Scam...</span>
+                                        <div v-else-if="acc.scamalytics" class="flex flex-col items-center">
+                                            <button @click="analyzeAccountScam(acc)" class="px-2.5 py-1 rounded-full text-[10px] font-mono font-black uppercase tracking-wider border transition-opacity hover:opacity-80" :class="getScamBadgeClass(acc.scamalytics)" :title="getScamTooltip(acc.scamalytics) + ' · Clic para re-analizar'">
+                                                {{ acc.scamalytics.score }}/100
+                                            </button>
+                                            <span class="text-[9px] text-slate-400 mt-0.5 uppercase font-bold truncate max-w-[100px]">{{ acc.scamalytics.risk }}</span>
+                                        </div>
+                                        <button v-else @click="analyzeAccountScam(acc)" class="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-900/30 hover:bg-amber-600 text-amber-300 hover:text-slate-950 border border-amber-700/60 transition-colors" title="Consultar score en Scamalytics (1 crédito)">
+                                            SCAM
                                         </button>
                                     </td>
 
@@ -604,6 +626,9 @@
                             </div>
 
                             <div class="flex flex-wrap items-center gap-2">
+                                <button v-if="pendingScamInFilteredLogs.length > 0" @click="analyzePendingLogsScam" :disabled="isScanningScamLogs" :class="isScanningScamLogs ? 'opacity-50 cursor-not-allowed' : 'hover:bg-amber-500'" class="bg-amber-600 text-slate-950 px-3.5 py-2 rounded-xl text-xs font-black transition-all shadow-sm flex items-center gap-1.5" title="Consulta Scamalytics solo para los nodos visibles sin score aún">
+                                    <i data-lucide="shield-check" class="w-4 h-4"></i> {{ isScanningScamLogs ? 'Scam...' : 'Scam pendientes (' + pendingScamInFilteredLogs.length + ')' }}
+                                </button>
                                 <button @click="exportLogsExcel" :disabled="filteredLogs.length === 0" :class="filteredLogs.length === 0 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-emerald-600'" class="bg-emerald-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-2">
                                     <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Exportar .xlsx
                                 </button>
@@ -632,7 +657,7 @@
                                         type="text"
                                         v-model="logSearch"
                                         @keydown.esc="showLogSearchHelp = false"
-                                        placeholder="Todo en uno: ej. -london q>=2.5 a=0  (pulsa ? para trucos)"
+                                        placeholder="Todo en uno: ej. -london q>=2.5 s<=15 a=0  (pulsa ? para trucos)"
                                         class="w-full pl-10 pr-16 py-2 bg-slate-900 border border-slate-700 focus:border-indigo-500 rounded-xl text-xs sm:text-sm outline-none text-white placeholder-slate-500"
                                     >
                                     <div class="absolute inset-y-0 right-1.5 flex items-center gap-1">
@@ -664,6 +689,10 @@
                                                 <button @click="appendLogSearchToken('a<=0.0001')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-indigo-600 text-emerald-300 hover:text-white font-mono text-[10px] shrink-0">a&lt;=0.0001</button>
                                             </div>
                                             <div class="flex items-center justify-between gap-2">
+                                                <span><strong class="text-white font-mono">s&lt;=15</strong> o <strong class="text-white font-mono">s=0</strong> · Score Scamalytics (0–100)</span>
+                                                <button @click="appendLogSearchToken('s<=15')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-indigo-600 text-amber-300 hover:text-white font-mono text-[10px] shrink-0">s&lt;=15</button>
+                                            </div>
+                                            <div class="flex items-center justify-between gap-2">
                                                 <span><strong class="text-white font-mono">v&lt;=12-23</strong> o <strong class="text-white font-mono">v:12-22</strong> · Fecha visto</span>
                                                 <button @click="appendLogSearchToken('v<=12-23')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-indigo-600 text-sky-300 hover:text-white font-mono text-[10px] shrink-0">v&lt;=12-23</button>
                                             </div>
@@ -672,7 +701,7 @@
                                                 <button @click="appendLogSearchToken('-choque')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-indigo-600 text-amber-300 hover:text-white font-mono text-[10px] shrink-0">-choque</button>
                                             </div>
                                         </div>
-                                        <p class="text-[10px] text-slate-500 pt-1 border-t border-slate-800">Ejemplo completo: <span class="font-mono text-slate-300">-london q&gt;=2.5 a=0</span></p>
+                                        <p class="text-[10px] text-slate-500 pt-1 border-t border-slate-800">Ejemplo completo: <span class="font-mono text-slate-300">-london q&gt;=2.5 s&lt;=15 a=0</span></p>
                                     </div>
                                 </div>
 
@@ -686,14 +715,14 @@
                                     {{ filteredLogs.length }} resultado(s)
                                 </span>
                                 <span>
-                                    Orden: <span class="text-emerald-400">{{ logSort.field === 'best' ? (logApiFilter === 'rescatable' ? 'Visto más viejo → menor abuso → mayor Q' : 'Mejores residenciales primero (menor abuso + mayor Q)') : logSort.field === 'q_score' ? 'Score Mysterium (Q)' : logSort.field === 'abuser' ? 'Abuso ipapi.is' : logSort.field === 'testedAt' ? 'Fecha (VE)' : logSort.field }}</span>
+                                    Orden: <span class="text-emerald-400">{{ logSort.field === 'best' ? (logApiFilter === 'rescatable' ? 'Visto más viejo → menor abuso → mayor Q' : 'Mejores residenciales primero (menor abuso + Scam + Q)') : logSort.field === 'scamalytics' ? 'Scamalytics (menor score)' : logSort.field === 'q_score' ? 'Score Mysterium (Q)' : logSort.field === 'abuser' ? 'Abuso ipapi.is' : logSort.field === 'testedAt' ? 'Fecha (VE)' : logSort.field }}</span>
                                 </span>
                             </div>
                         </div>
                     </div>
 
                     <div class="w-full overflow-x-auto max-h-[70dvh] overflow-y-auto">
-                        <table class="w-full text-left border-collapse min-w-[1040px]">
+                        <table class="w-full text-left border-collapse min-w-[1160px]">
                             <thead class="sticky top-0 z-10 bg-slate-900 shadow-md border-b border-slate-700">
                                 <tr class="text-slate-400 text-[11px] uppercase tracking-widest">
                                     <th class="p-3.5 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap" @click="toggleLogSort('testedAt')">Fecha (VE) <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
@@ -703,6 +732,7 @@
                                     <th class="p-3.5 font-bold text-center whitespace-nowrap">IP</th>
                                     <th class="p-3.5 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap" @click="toggleLogSort('type')">Tipo <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
                                     <th class="p-3.5 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap" @click="toggleLogSort('abuser')">ipapi.is / Abuso <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
+                                    <th class="p-3.5 font-bold text-center cursor-pointer hover:text-indigo-400 whitespace-nowrap" @click="toggleLogSort('scamalytics')">Scamalytics <i data-lucide="arrow-up-down" class="w-3 h-3 inline"></i></th>
                                     <th class="p-3.5 font-bold text-center">Nota</th>
                                     <th class="p-3.5 font-bold text-center whitespace-nowrap">Acción</th>
                                 </tr>
@@ -770,13 +800,27 @@
                                         <span v-else class="text-slate-600">Sin datos</span>
                                     </td>
 
+                                    <td class="p-3 align-middle text-center whitespace-nowrap">
+                                        <span v-if="!isValidIpForRisk(item.ip)" class="text-slate-600">—</span>
+                                        <span v-else-if="analyzingLogScamId === item.id" class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-slate-900 text-amber-300 border border-amber-700/60 animate-pulse">Scam...</span>
+                                        <div v-else-if="item.scamalytics" class="flex flex-col items-center">
+                                            <button @click="analyzeLogScam(item)" class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black border transition-opacity hover:opacity-80" :class="getScamBadgeClass(item.scamalytics)" :title="getScamTooltip(item.scamalytics) + ' · Clic para re-analizar'">
+                                                {{ item.scamalytics.score }}/100
+                                            </button>
+                                            <span class="text-[10px] text-slate-400 mt-0.5 uppercase font-bold">{{ item.scamalytics.risk }}</span>
+                                        </div>
+                                        <button v-else @click="analyzeLogScam(item)" class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-900/30 hover:bg-amber-600 text-amber-300 hover:text-slate-950 border border-amber-700/60 transition-colors" title="Consultar Scamalytics para este nodo (1 crédito)">
+                                            Check
+                                        </button>
+                                    </td>
+
                                     <td class="p-3 align-middle text-center min-w-[110px]">
                                         <input v-model="item.nota" placeholder="Nota..." class="w-full bg-transparent border border-transparent hover:border-slate-700 focus:border-indigo-500 focus:bg-slate-900 rounded-lg px-2 py-1 text-xs text-slate-300 text-center outline-none">
                                     </td>
 
                                     <td class="p-3 align-middle text-center whitespace-nowrap">
                                         <div class="flex items-center justify-center gap-1.5">
-                                            <button @click="openAccountSelectModal(item.id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white transition-colors" title="Asignar a Cuenta (conserva IP y datos de ipapi.is)">
+                                            <button @click="openAccountSelectModal(item.id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white transition-colors" title="Asignar a Cuenta (conserva IP, ipapi.is y Scamalytics)">
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>
                                             </button>
                                             <button @click="burnFromLogs(item.id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-700 hover:bg-rose-600 text-rose-400 hover:text-white transition-colors" title="Enviar a Cuarentena">
@@ -789,8 +833,8 @@
                                     </td>
                                 </tr>
                                 <tr v-if="filteredLogs.length === 0">
-                                    <td colspan="9" class="p-14 text-center text-slate-500 font-bold text-sm">
-                                        No hay registros en esta vista. Cambia el filtro arriba o corre el scanner v8.
+                                    <td colspan="10" class="p-14 text-center text-slate-500 font-bold text-sm">
+                                        No hay registros en esta vista. Cambia el filtro arriba o corre el scanner v9.
                                     </td>
                                 </tr>
                             </tbody>
@@ -1012,9 +1056,10 @@ const ALIENS_API_URL = 'https://aliens-api.jhonfranknavarrosomoza.workers.dev';
 const AUTH_STORAGE_KEY = 'vpn_nexus_cloud_pass';
 const CLOUD_SYNC_DEBOUNCE_MS = 1200;
 
-// Configuración de automatización y cuota diaria de ipapi.is (Plan Gratis: 1,000/día)
+// Configuración de automatización y cuotas (ipapi.is 1,000/día · Scamalytics 5,000/mes)
 const AUTO_NODES_INTERVAL_MS = 10 * 60 * 1000; // 10 minutos exactos para Mysterium
 const IPAPI_DAILY_LIMIT = 1000;                // Cuota diaria gratis de ipapi.is
+const SCAM_MONTHLY_LIMIT = 5000;               // Cuota mensual gratis de Scamalytics
 
 const STORAGE_KEYS = {
     accounts: 'vpn_nexus_acc',
@@ -1028,6 +1073,7 @@ const STORAGE_KEYS = {
     ispAudit: 'vpn_nexus_isp_audit',
     autoConfig: 'vpn_nexus_auto_cfg',
     ipapiQuota: 'vpn_nexus_ipapi_quota',
+    scamQuota: 'vpn_nexus_scam_quota',
     logs: 'vpn_nexus_logs'
 };
 
@@ -1143,6 +1189,11 @@ const getTodayKey = (dateInput = new Date()) => {
     return `${p.year}-${p.month}-${p.day}`;
 };
 
+const getMonthKey = (dateInput = new Date()) => {
+    const p = getVeDateParts(dateInput);
+    return `${p.year}-${p.month}`;
+};
+
 const formatVeTime = (dateInput = new Date(), withSeconds = false) => {
     const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
     return new Intl.DateTimeFormat(VE_LOCALE, {
@@ -1229,7 +1280,8 @@ const normalizeAccount = (a) => ({
     isp: (a && a.isp) || 'Desconocido',
     county: (a && a.county) || 'Desconocido',
     previousIp: (a && a.previousIp) || null,
-    ipapi: (a && a.ipapi && typeof a.ipapi === 'object') ? a.ipapi : null
+    ipapi: (a && a.ipapi && typeof a.ipapi === 'object') ? a.ipapi : null,
+    scamalytics: (a && a.scamalytics && typeof a.scamalytics === 'object') ? a.scamalytics : null
 });
 
 const normalizePoolItem = (n) => {
@@ -1268,10 +1320,21 @@ createApp({
         const accountSort = ref({ field: null, desc: false });
         const analyzingIpapiUid = ref(null);
         const isScanningIpapi = ref(false);
+        const analyzingScamUid = ref(null);
+        const isScanningScamAccounts = ref(false);
+        const analyzingLogScamId = ref(null);
+        const isScanningScamLogs = ref(false);
 
-        // Automatización Radar y cuota diaria de ipapi.is (1,000/día)
+        // Automatización Radar y cuotas (ipapi.is 1,000/día · Scamalytics 5,000/mes)
         const autoNodesEnabled = ref(true);
         const ipapiQuotaState = ref({ date: getTodayKey(), used: 0 });
+        const scamQuotaState = ref({
+            month: getMonthKey(),
+            used: 0,
+            remaining: SCAM_MONTHLY_LIMIT,
+            limit: SCAM_MONTHLY_LIMIT,
+            apiReported: false
+        });
         const burnedAlerts = ref([]);
 
         const pool = ref([]);
@@ -1410,11 +1473,77 @@ createApp({
         const liveVeShortDate = computed(() => formatVeShortDate(liveVeNow.value));
         const liveVeFullDate = computed(() => formatVeDateTimeFull(liveVeNow.value));
 
+        const normalizeScamQuota = (raw) => {
+            const curMonth = getMonthKey();
+            if (raw && typeof raw === 'object' && raw.month === curMonth && typeof raw.used === 'number') {
+                const limit = (typeof raw.limit === 'number' && raw.limit > 0 && raw.limit <= 100000) ? raw.limit : SCAM_MONTHLY_LIMIT;
+                const used = Math.max(0, Math.floor(raw.used));
+                const remaining = (typeof raw.remaining === 'number' && raw.remaining >= 0 && raw.remaining <= limit)
+                    ? Math.floor(raw.remaining)
+                    : Math.max(0, limit - used);
+                return { month: curMonth, used, remaining, limit, apiReported: Boolean(raw.apiReported) };
+            }
+            return { month: curMonth, used: 0, remaining: SCAM_MONTHLY_LIMIT, limit: SCAM_MONTHLY_LIMIT, apiReported: false };
+        };
+
+        const scamQuotaLimit = computed(() => {
+            const lim = Number(scamQuotaState.value && scamQuotaState.value.limit);
+            return (lim > 0 && lim <= 100000) ? lim : SCAM_MONTHLY_LIMIT;
+        });
+
+        const scamQuotaRemaining = computed(() => {
+            const used = Number((scamQuotaState.value && scamQuotaState.value.used) || 0);
+            return Math.max(0, scamQuotaLimit.value - used);
+        });
+
+        const syncMonthlyScamQuota = () => {
+            const curMonth = getMonthKey();
+            if (!scamQuotaState.value || scamQuotaState.value.month !== curMonth) {
+                scamQuotaState.value = {
+                    month: curMonth,
+                    used: 0,
+                    remaining: SCAM_MONTHLY_LIMIT,
+                    limit: SCAM_MONTHLY_LIMIT,
+                    apiReported: false
+                };
+            }
+        };
+
+        const updateScamQuotaFromResponse = (data) => {
+            syncMonthlyScamQuota();
+            const prevUsed = Number(scamQuotaState.value.used || 0);
+            let nextUsed = prevUsed + 1;
+            let nextLimit = scamQuotaLimit.value;
+            let nextRemaining = Math.max(0, nextLimit - nextUsed);
+            let apiReported = false;
+
+            const credits = data && data.credits && typeof data.credits === 'object' ? data.credits : null;
+            if (credits && String(data.mode || '').toLowerCase() !== 'test') {
+                const cUsed = parseInt(credits.used, 10);
+                const cRem = parseInt(credits.remaining, 10);
+                if (!isNaN(cUsed) && !isNaN(cRem) && cRem !== 1000000 && (cUsed + cRem) > 0 && (cUsed + cRem) <= 100000) {
+                    nextUsed = Math.max(0, cUsed);
+                    nextRemaining = Math.max(0, cRem);
+                    nextLimit = nextUsed + nextRemaining;
+                    apiReported = true;
+                }
+            }
+
+            scamQuotaState.value = {
+                month: getMonthKey(),
+                used: nextUsed,
+                remaining: nextRemaining,
+                limit: nextLimit,
+                apiReported
+            };
+        };
+
         const syncDailyQuotaDate = () => {
             const today = getTodayKey();
             if (ipapiQuotaState.value.date !== today) {
                 ipapiQuotaState.value = { date: today, used: 0 };
             }
+            syncMonthlyScamQuota();
         };
 
         const incrementIpapiQuota = () => {
@@ -1447,6 +1576,7 @@ createApp({
             const savedAudit = safeParseJSON(STORAGE_KEYS.ispAudit, null);
             const savedAutoCfg = safeParseJSON(STORAGE_KEYS.autoConfig, null);
             const savedIpapiQuota = safeParseJSON(STORAGE_KEYS.ipapiQuota, null);
+            const savedScamQuota = safeParseJSON(STORAGE_KEYS.scamQuota, null);
             const savedLogs = safeParseJSON(STORAGE_KEYS.logs, []);
 
             accounts.value = Array.isArray(savedAcc) ? savedAcc.map(normalizeAccount) : [];
@@ -1486,6 +1616,7 @@ createApp({
             } else {
                 ipapiQuotaState.value = { date: getTodayKey(), used: 0 };
             }
+            scamQuotaState.value = normalizeScamQuota(savedScamQuota);
         };
 
         const buildFullCloudBatch = () => ({
@@ -1502,6 +1633,7 @@ createApp({
                 nodes: autoNodesEnabled.value
             },
             [STORAGE_KEYS.ipapiQuota]: ipapiQuotaState.value,
+            [STORAGE_KEYS.scamQuota]: scamQuotaState.value,
             [STORAGE_KEYS.logs]: nodeLogs.value
         });
 
@@ -1596,6 +1728,10 @@ createApp({
             if (qIpapi && qIpapi.date === getTodayKey() && typeof qIpapi.used === 'number') {
                 ipapiQuotaState.value = qIpapi;
                 safeSaveJSON(STORAGE_KEYS.ipapiQuota, ipapiQuotaState.value);
+            }
+            if (state[STORAGE_KEYS.scamQuota]) {
+                scamQuotaState.value = normalizeScamQuota(state[STORAGE_KEYS.scamQuota]);
+                safeSaveJSON(STORAGE_KEYS.scamQuota, scamQuotaState.value);
             }
 
             purgeNonVerifiedNodes();
@@ -1764,6 +1900,7 @@ createApp({
             }), 50);
         });
         watch(ipapiQuotaState, () => scheduleSave(STORAGE_KEYS.ipapiQuota, () => ipapiQuotaState.value, 50), { deep: true });
+        watch(scamQuotaState, () => scheduleSave(STORAGE_KEYS.scamQuota, () => scamQuotaState.value, 50), { deep: true });
 
         // --- UTILIDADES DE RIESGO (100% IPAPI.IS) ---
         const isValidIpForRisk = (ip) => {
@@ -1914,6 +2051,174 @@ createApp({
             showStatus(`✓ ipapi.is completado: ${okCount}/${lote.length} cuentas analizadas.`, 4500);
         };
 
+        // --- ANÁLISIS DE RIESGO SCAMALYTICS (VÍA CLOUDFLARE WORKER · 5,000/MES GRATIS) ---
+        const getScamBadgeClass = (scam) => {
+            if (!scam) return 'bg-slate-800 text-slate-400 border-slate-700';
+            if (scam.level === 'danger') return 'bg-rose-900/50 text-rose-300 border-rose-700/60';
+            if (scam.level === 'warn') return 'bg-amber-900/50 text-amber-300 border-amber-700/60';
+            return 'bg-emerald-900/50 text-emerald-300 border-emerald-700/60';
+        };
+
+        const getScamTooltip = (scam) => {
+            if (!scam) return 'Sin analizar en Scamalytics';
+            const parts = [`Score: ${scam.score}/100`, `Riesgo: ${scam.risk || 'low'}`];
+            if (scam.proxyType && scam.proxyType !== '0') parts.push(`Proxy: ${scam.proxyType}`);
+            if (scam.isDatacenter) parts.push('Datacenter');
+            if (scam.isTor) parts.push('TOR');
+            if (scam.isVpn) parts.push('VPN');
+            if (scam.isBlacklisted) parts.push('Blacklist');
+            return parts.join(' · ');
+        };
+
+        const fetchScamalyticsScore = async (ipClean) => {
+            syncMonthlyScamQuota();
+            if (scamQuotaRemaining.value <= 0) {
+                throw new Error(`Límite mensual de Scamalytics alcanzado (${scamQuotaState.value.used}/${scamQuotaLimit.value}). Se reinicia el día 1.`);
+            }
+
+            const res = await fetch(`${ALIENS_API_URL}/ip-check?service=scamalytics&ip=${encodeURIComponent(ipClean)}`, {
+                method: 'GET',
+                headers: { 'x-aliens-pass': authPassword.value }
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data) {
+                throw new Error((data && data.error) || `HTTP ${res.status} en Scamalytics`);
+            }
+            if (String(data.status || '').toLowerCase() !== 'ok') {
+                throw new Error(data.error || 'Respuesta inválida de Scamalytics');
+            }
+
+            updateScamQuotaFromResponse(data);
+
+            const scoreNum = parseInt(data.score, 10);
+            const score = isNaN(scoreNum) ? 0 : Math.max(0, Math.min(100, scoreNum));
+            const risk = String(data.risk || (score >= 75 ? 'very high' : score >= 50 ? 'high' : score >= 25 ? 'medium' : 'low')).toLowerCase().trim();
+            const level = (risk.includes('high') || score >= 50) ? 'danger' : ((risk === 'medium' || score >= 25) ? 'warn' : 'clean');
+            const proxyType = data.proxy_type !== undefined && data.proxy_type !== null ? String(data.proxy_type).trim() : '';
+
+            return {
+                score,
+                risk,
+                level,
+                proxyType,
+                isDatacenter: Boolean(data.is_datacenter || proxyType === 'DCH'),
+                isTor: Boolean(data.is_tor || proxyType === 'TOR'),
+                isVpn: Boolean(data.is_vpn || proxyType === 'VPN'),
+                isBlacklisted: Boolean(data.is_blacklisted_external || data.blacklisted),
+                checkedAt: Date.now()
+            };
+        };
+
+        const analyzeAccountScam = async (acc, silent = false) => {
+            if (!acc || !isValidIpForRisk(acc.ip)) return false;
+            const ipClean = acc.ip.trim();
+            const prevScam = acc.scamalytics ? { ...acc.scamalytics } : null;
+            analyzingScamUid.value = acc.uid;
+            try {
+                const parsed = await fetchScamalyticsScore(ipClean);
+                acc.scamalytics = parsed;
+
+                if (prevScam && prevScam.level !== 'danger' && parsed.level === 'danger') {
+                    const alreadyAlerted = burnedAlerts.value.some(b => b.uid === acc.uid && b.ip === ipClean);
+                    if (!alreadyAlerted) {
+                        burnedAlerts.value.unshift({
+                            uid: acc.uid,
+                            name: acc.name || 'Cuenta',
+                            ip: ipClean,
+                            score: parsed.score,
+                            label: `Scam ${parsed.score}/100 (${parsed.risk})`,
+                            time: formatVeTime(Date.now(), false)
+                        });
+                    }
+                    showStatus(`🚨 ALERTA Scamalytics: ${acc.name} (${ipClean}) subió a ${parsed.score}/100 (${parsed.risk})`, 6500);
+                } else if (!silent) {
+                    showStatus(`Scamalytics ${acc.name}: ${parsed.score}/100 (${parsed.risk}) · Mes: ${scamQuotaState.value.used}/${scamQuotaLimit.value}`, 3800);
+                }
+                return true;
+            } catch (err) {
+                if (!silent) {
+                    alert(`🚫 Error consultando Scamalytics para ${ipClean}:
+
+${err.message}`);
+                } else {
+                    console.warn('Error consultando Scamalytics:', err);
+                }
+                return false;
+            } finally {
+                if (analyzingScamUid.value === acc.uid) analyzingScamUid.value = null;
+            }
+        };
+
+        const analyzeAllPendingScamAccounts = async () => {
+            if (isScanningScamAccounts.value) return;
+            syncMonthlyScamQuota();
+            const disponibles = scamQuotaRemaining.value;
+            if (disponibles <= 0) {
+                alert(`⚠️ Alcanzaste el límite mensual de Scamalytics (${scamQuotaState.value.used}/${scamQuotaLimit.value}). Se reinicia el día 1.`);
+                return;
+            }
+
+            let objetivo = accounts.value.filter(a => isValidIpForRisk(a.ip) && !a.scamalytics);
+            if (objetivo.length === 0) {
+                const conIp = accounts.value.filter(a => isValidIpForRisk(a.ip));
+                if (conIp.length === 0) {
+                    showStatus('No hay cuentas con IP válida para consultar en Scamalytics.', 3500);
+                    return;
+                }
+                const reescanear = confirm(`Todas las cuentas ya tienen score de Scamalytics.
+
+¿Re-escanear las ${conIp.length} cuenta(s) con IP?
+(Gastará ${conIp.length} créditos · Te quedan ${disponibles}/${scamQuotaLimit.value} este mes)`);
+                if (!reescanear) return;
+                objetivo = conIp;
+            }
+
+            isScanningScamAccounts.value = true;
+            let okCount = 0;
+            const lote = objetivo.slice(0, disponibles);
+            showStatus(`Analizando Scamalytics (0/${lote.length})...`, 0);
+
+            for (let i = 0; i < lote.length; i++) {
+                if (scamQuotaRemaining.value <= 0) {
+                    showStatus(`Tope mensual Scamalytics alcanzado (${scamQuotaState.value.used}/${scamQuotaLimit.value}).`, 4500);
+                    break;
+                }
+                const acc = lote[i];
+                showStatus(`Analizando Scamalytics (${i + 1}/${lote.length}): ${acc.name}...`, 0);
+                const ok = await analyzeAccountScam(acc, true);
+                if (ok) okCount++;
+                await new Promise(r => setTimeout(r, 280));
+            }
+
+            isScanningScamAccounts.value = false;
+            showStatus(`✓ Scamalytics completado: ${okCount}/${lote.length} cuentas analizadas.`, 4500);
+        };
+
+        const analyzeLogScam = async (item, silent = false) => {
+            if (!item || !isValidIpForRisk(item.ip)) return false;
+            const ipClean = item.ip.trim();
+            analyzingLogScamId.value = item.id;
+            try {
+                const parsed = await fetchScamalyticsScore(ipClean);
+                item.scamalytics = parsed;
+                if (!silent) {
+                    showStatus(`Scamalytics ${item.id}: ${parsed.score}/100 (${parsed.risk}) · Mes: ${scamQuotaState.value.used}/${scamQuotaLimit.value}`, 3800);
+                }
+                return true;
+            } catch (err) {
+                if (!silent) {
+                    alert(`🚫 Error consultando Scamalytics para ${ipClean}:
+
+${err.message}`);
+                } else {
+                    console.warn('Error consultando Scamalytics en Logs:', err);
+                }
+                return false;
+            } finally {
+                if (analyzingLogScamId.value === item.id) analyzingLogScamId.value = null;
+            }
+        };
+
 
         const toggleAutoNodes = () => {
             autoNodesEnabled.value = !autoNodesEnabled.value;
@@ -1960,7 +2265,8 @@ createApp({
                         isp: 'Desconocido',
                         county: 'Desconocido',
                         previousIp: null,
-                        ipapi: null
+                        ipapi: null,
+                        scamalytics: null
                     });
                 }
             });
@@ -2118,7 +2424,8 @@ createApp({
 
                 acc.previousIp = acc.ip;
                 acc.ip = data.ip;
-            acc.ipapi = null;
+                acc.ipapi = null;
+                acc.scamalytics = null;
 
                 await fetchSingleISP(acc);
 
@@ -2139,7 +2446,8 @@ createApp({
             if (acc.previousIp) {
                 acc.ip = acc.previousIp;
                 acc.previousIp = null;
-            acc.ipapi = null;
+                acc.ipapi = null;
+                acc.scamalytics = null;
                 showStatus('¡Se restauró la IP anterior por seguridad!');
                 await fetchSingleISP(acc);
                 updateCharts();
@@ -2148,7 +2456,8 @@ createApp({
 
         const manualIPCheck = async (acc) => {
             if (acc.ip && acc.ip.includes('.')) {
-            acc.ipapi = null;
+                acc.ipapi = null;
+                acc.scamalytics = null;
                 if (hasCollision(acc)) {
                     alert(`🚨 ¡ALERTA DE COLISIÓN!\nLa IP ${acc.ip} choca con otra cuenta activa.`);
                 }
@@ -2169,7 +2478,8 @@ createApp({
                 isp: 'Desconocido',
                 county: 'Desconocido',
                 previousIp: null,
-                ipapi: null
+                ipapi: null,
+                scamalytics: null
             });
             reinitIcons();
         };
@@ -2204,6 +2514,7 @@ createApp({
             acc.county = 'Desconocido';
             acc.previousIp = null;
             acc.ipapi = null;
+            acc.scamalytics = null;
             burnedAlerts.value = burnedAlerts.value.filter(b => b.uid !== uid);
             updateCharts();
         };
@@ -2247,7 +2558,8 @@ createApp({
                     (a.ip || '').toLowerCase().includes(s) ||
                     (a.isp || '').toLowerCase().includes(s) ||
                     (a.county || '').toLowerCase().includes(s) ||
-                    ((a.ipapi && a.ipapi.label) || '').toLowerCase().includes(s)
+                    ((a.ipapi && a.ipapi.label) || '').toLowerCase().includes(s) ||
+                    ((a.scamalytics && `${a.scamalytics.score} ${a.scamalytics.risk}`) || '').toLowerCase().includes(s)
                 );
             }
             if (accountSort.value.field) {
@@ -2257,6 +2569,11 @@ createApp({
                         const rA = rank(a.ipapi);
                         const rB = rank(b.ipapi);
                         return accountSort.value.desc ? rB - rA : rA - rB;
+                    }
+                    if (accountSort.value.field === 'scamalytics') {
+                        const sA = (a.scamalytics && typeof a.scamalytics.score === 'number') ? a.scamalytics.score : 999;
+                        const sB = (b.scamalytics && typeof b.scamalytics.score === 'number') ? b.scamalytics.score : 999;
+                        return accountSort.value.desc ? sB - sA : sA - sB;
                     }
                     const valA = (a[accountSort.value.field] || '').toLowerCase();
                     const valB = (b[accountSort.value.field] || '').toLowerCase();
@@ -2673,6 +2990,26 @@ createApp({
                     return compareNumericOp(actual, op, target);
                 }
 
+                // Scamalytics score: s=0, s<=15, s<20, s>=50, scam<=15, s:10
+                const mS = t.match(/^(?:s|scam)(>=|<=|>|<|=|:)([0-9]+(?:[.,][0-9]+)?)$/i);
+                if (mS) {
+                    if (!item.scamalytics || typeof item.scamalytics.score !== 'number') return false;
+                    const op = mS[1] === ':' ? '<=' : mS[1];
+                    const target = parseFloat(mS[2].replace(',', '.'));
+                    return compareNumericOp(item.scamalytics.score, op, target);
+                }
+
+                // Scamalytics texto: s:low, scam:medium, scam:high, s:pendiente
+                const mSRisk = t.match(/^(?:s|scam):([a-z_]+)$/i);
+                if (mSRisk) {
+                    const want = normalizeSearchText(mSRisk[1]);
+                    if (want === 'pendiente' || want === 'none' || want === 'sin') {
+                        return !item.scamalytics;
+                    }
+                    if (!item.scamalytics) return false;
+                    return normalizeSearchText(item.scamalytics.risk || '').includes(want);
+                }
+
                 // Fecha visto VPN: v<=12-23, v>=2026-12-24, v:12-22, visto:2026-12-22
                 const mV = t.match(/^(?:v|visto)(>=|<=|>|<|=|:)([0-9/-]+)$/i);
                 if (mV) {
@@ -2740,7 +3077,8 @@ createApp({
                         item.county,
                         item.nota,
                         hasIpCollision24(item.ip) ? 'choque /24 colision' : 'sinchoque libre',
-                        item.ipapi ? `${item.ipapi.label} ${item.ipapi.companyType} ${item.ipapi.abuserScore} ${item.ipapi.vpnLastSeen || ''}` : ''
+                        item.ipapi ? `${item.ipapi.label} ${item.ipapi.companyType} ${item.ipapi.abuserScore} ${item.ipapi.vpnLastSeen || ''}` : '',
+                        item.scamalytics ? `scam ${item.scamalytics.score} ${item.scamalytics.risk} ${item.scamalytics.proxyType || ''}` : 'sinscam'
                     ].join(' '));
                     return tokens.every(tok => matchesLogToken(item, haystack, tok));
                 });
@@ -2756,6 +3094,7 @@ createApp({
                 return t === 'isp' ? 0 : t === 'business' ? 1 : 2;
             };
             const seenKey = (it) => (it.ipapi && it.ipapi.vpnLastSeen) ? String(it.ipapi.vpnLastSeen) : '9999-99-99';
+            const scamNum = (it) => (it.scamalytics && typeof it.scamalytics.score === 'number') ? it.scamalytics.score : 999;
             return [...list].sort((a, b) => {
                 if (field === 'best') {
                     const cr = catRank(a) - catRank(b);
@@ -2766,6 +3105,10 @@ createApp({
                     }
                     const ab = parseAbuserNum(a.ipapi) - parseAbuserNum(b.ipapi);
                     if (ab !== 0) return ab;
+                    if (getLogCategory(a) === 'limpia_isp') {
+                        const sc = scamNum(a) - scamNum(b);
+                        if (sc !== 0) return sc;
+                    }
                     const qDiff = parseFloat(b.q_score || 0) - parseFloat(a.q_score || 0);
                     if (qDiff !== 0) return qDiff;
                     return Number(b.testedAt || 0) - Number(a.testedAt || 0);
@@ -2774,6 +3117,7 @@ createApp({
                 if (field === 'testedAt') cmp = Number(a.testedAt || 0) - Number(b.testedAt || 0);
                 else if (field === 'q_score') cmp = parseFloat(a.q_score || 0) - parseFloat(b.q_score || 0);
                 else if (field === 'type') cmp = typeRank(a) - typeRank(b);
+                else if (field === 'scamalytics') cmp = scamNum(a) - scamNum(b);
                 else if (field === 'abuser') {
                     const cr = catRank(a) - catRank(b);
                     cmp = cr !== 0 ? cr : (parseAbuserNum(a.ipapi) - parseAbuserNum(b.ipapi));
@@ -2782,9 +3126,45 @@ createApp({
             });
         });
 
+        const pendingScamInFilteredLogs = computed(() =>
+            filteredLogs.value.filter(item => isValidIpForRisk(item.ip) && !item.scamalytics)
+        );
+
+        const analyzePendingLogsScam = async () => {
+            if (isScanningScamLogs.value) return;
+            syncMonthlyScamQuota();
+            const pendientes = pendingScamInFilteredLogs.value;
+            if (pendientes.length === 0) return;
+
+            const disponibles = scamQuotaRemaining.value;
+            if (disponibles <= 0) {
+                alert(`⚠️ Límite mensual de Scamalytics alcanzado (${scamQuotaState.value.used}/${scamQuotaLimit.value}).`);
+                return;
+            }
+
+            const lote = pendientes.slice(0, disponibles);
+            const okConfirm = confirm(`¿Consultar Scamalytics para ${lote.length} nodo(s) visible(s) sin score?
+
+Créditos este mes: ${scamQuotaState.value.used}/${scamQuotaLimit.value} (quedan ${disponibles}).`);
+            if (!okConfirm) return;
+
+            isScanningScamLogs.value = true;
+            let okCount = 0;
+            for (let i = 0; i < lote.length; i++) {
+                if (scamQuotaRemaining.value <= 0) break;
+                const item = lote[i];
+                showStatus(`Scamalytics Logs (${i + 1}/${lote.length}): ${item.ip}...`, 0);
+                const ok = await analyzeLogScam(item, true);
+                if (ok) okCount++;
+                await new Promise(r => setTimeout(r, 250));
+            }
+            isScanningScamLogs.value = false;
+            showStatus(`✓ Scamalytics Logs: ${okCount}/${lote.length} nodo(s) analizados.`, 4500);
+        };
+
         const exportLogsExcel = () => {
             if (filteredLogs.value.length === 0) return;
-            const rows = [['Fecha (VE)', 'Nodo ID', 'Ciudad', 'ISP', 'Score (Q)', 'IP', 'Tipo', 'ipapi.is', 'Abuser Score', 'Detalle', 'Estado', 'Nota']];
+            const rows = [['Fecha (VE)', 'Nodo ID', 'Ciudad', 'ISP', 'Score (Q)', 'IP', 'Tipo', 'ipapi.is', 'Abuser Score', 'Scamalytics Score', 'Scamalytics Risk', 'Detalle', 'Estado', 'Nota']];
             filteredLogs.value.forEach(item => {
                 const cat = getLogCategory(item);
                 const estado = cat === 'limpia_isp' ? 'LIMPIA ISP' : cat === 'rescatable' ? 'Rescatable' : cat === 'limpia_other' ? 'Business/Choque' : 'Marcada';
@@ -2798,6 +3178,8 @@ createApp({
                     (item.ipapi && item.ipapi.companyType) ? item.ipapi.companyType : '',
                     item.ipapi ? item.ipapi.label : '',
                     (item.ipapi && item.ipapi.abuserScore) ? item.ipapi.abuserScore : '',
+                    (item.scamalytics && typeof item.scamalytics.score === 'number') ? item.scamalytics.score : '',
+                    (item.scamalytics && item.scamalytics.risk) ? item.scamalytics.risk : '',
                     item.ipapi ? getIpapiDetailText(item.ipapi) : '',
                     estado,
                     item.nota || ''
@@ -2806,7 +3188,7 @@ createApp({
             const hoja = XLSX.utils.aoa_to_sheet(rows);
             hoja['!cols'] = [
                 { wch: 16 }, { wch: 16 }, { wch: 18 }, { wch: 24 }, { wch: 10 },
-                { wch: 16 }, { wch: 10 }, { wch: 16 }, { wch: 18 }, { wch: 28 }, { wch: 15 }, { wch: 20 }
+                { wch: 16 }, { wch: 10 }, { wch: 16 }, { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 28 }, { wch: 15 }, { wch: 20 }
             ];
             const libro = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(libro, hoja, 'Logs');
@@ -2851,6 +3233,7 @@ createApp({
             acc.county = (sandboxNode && sandboxNode.county && sandboxNode.county !== 'Desconocido') ? sandboxNode.county : 'Desconocido';
             acc.previousIp = null;
             acc.ipapi = (sandboxNode && sandboxNode.ipapi) ? { ...sandboxNode.ipapi } : null;
+            acc.scamalytics = (sandboxNode && sandboxNode.scamalytics) ? { ...sandboxNode.scamalytics } : null;
             showAccountSelectModal.value = false;
             if (sandboxNode) {
                 showStatus(`Nodo y análisis de Logs asignados a ${acc.name}`, 4500);
@@ -3169,7 +3552,8 @@ createApp({
                 maxPorCiudad: maxPorCiudad.value,
                 nodosVistosApi: nodosVistosApi.value,
                 lastFetchInfo: lastFetchInfo.value,
-                ispAudit: ispAudit.value
+                ispAudit: ispAudit.value,
+                scamQuotaState: scamQuotaState.value
             };
             const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
@@ -3210,6 +3594,7 @@ createApp({
                     }
                     if (data.lastFetchInfo && data.lastFetchInfo.timestamp) lastFetchInfo.value = data.lastFetchInfo;
                     if (data.ispAudit && Array.isArray(data.ispAudit.acceptedList)) ispAudit.value = data.ispAudit;
+                    if (data.scamQuotaState) scamQuotaState.value = normalizeScamQuota(data.scamQuotaState);
 
                     purgeNonVerifiedNodes();
                     reinitIcons();
@@ -3275,6 +3660,9 @@ createApp({
             ispAudit, showAuditModal, openAuditModal,
             processedAccounts, accountSearch, accountSort, toggleAccountSort,
             isValidIpForRisk, analyzingIpapiUid, isScanningIpapi, analyzeAccountIpapi, analyzeAllPendingIpapi, ipapiQuotaState, IPAPI_DAILY_LIMIT,
+            analyzingScamUid, isScanningScamAccounts, analyzeAccountScam, analyzeAllPendingScamAccounts,
+            analyzingLogScamId, isScanningScamLogs, analyzeLogScam, pendingScamInFilteredLogs, analyzePendingLogsScam,
+            getScamBadgeClass, getScamTooltip, scamQuotaState, scamQuotaLimit, scamQuotaRemaining, SCAM_MONTHLY_LIMIT,
             autoNodesEnabled, toggleAutoNodes, burnedAlerts, dismissBurnedAlerts,
             showBulkLoadModal, bulkLoadText, bulkReplaceExisting, processBulkLoad, fetchSingleISP, forceEnrichmentSweep,
             ispStats, autoDetectIP, manualIPCheck, undoIp,
